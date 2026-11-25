@@ -11,12 +11,12 @@
 # print inline scripts, so a script-src allowlist would need 'unsafe-inline'
 # and add little. frame-ancestors is 'self', not 'none': the ps_adwearslider
 # back-office preview frames the shop. No form-action and no payment=() so a
-# future card gateway isn't blocked. HSTS starts short; raise it to 31536000
-# after a clean week (board item sec-headers). No includeSubDomains/preload:
-# *.adwear.sk resolves to this server without TLS.
+# future card gateway isn't blocked. HSTS is a year: browsers refuse plain
+# http for that long, so lowering it later only helps visitors who come back.
+# No includeSubDomains/preload: *.adwear.sk resolves to this server without TLS.
 (security_headers) {
 	header {
-		Strict-Transport-Security "max-age=300"
+		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "SAMEORIGIN"
 		Referrer-Policy "strict-origin-when-cross-origin"
