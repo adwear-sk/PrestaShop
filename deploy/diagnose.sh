@@ -25,7 +25,7 @@ cd "$STACK_DIR" || { echo "!! $STACK_DIR missing"; exit 1; }
 
 RED=0
 ok()   { printf 'ok  %s\n' "$*"; }
-info() { printf '--  %s\n' "$*"; }
+info() { printf -- '--  %s\n' "$*"; }
 bad()  { printf '!!  %s\n' "$*"; RED=$((RED + 1)); }
 head_() { printf '\n== %s\n' "$*"; }
 mask() { sed -E 's#/admin[^ /"]*#/ADMIN#g'; }
