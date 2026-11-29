@@ -207,8 +207,12 @@ undo `deploy/sql` migrations or the newer crontab and host scripts. Details: [RE
 A reboot or a MySQL restart is the moment the app can compile without modules: the app container doesn't wait for MySQL.
 
 **How to reboot:** in a quiet window, outside 02:15–06:00 UTC (imports, backup, prunes) and away from :05 and :30
-past the hour (stock syncs). Use the Hetzner console (*Power → Restart*), or as root `systemctl reboot` (see
-[Root access](#root-access-without-sudo)).
+past the hour (stock syncs). Either a clean reboot as root (see [Root access](#root-access-without-sudo)):
+```
+docker run --rm --privileged --pid=host ubuntu:24.04 nsenter -t 1 -m -u -n -i systemctl reboot
+```
+or, in the Hetzner console, *Power → Shutdown*, wait until the server shows as off, then *Power on*. The console has
+no restart button; *Power off* and *Reset* cut the power like a pulled plug, so use them only if the server hangs.
 
 **After it:** `diagnose.sh`. If `adwear:malfini` has no commands, do the fix in [Sync stale](#sync-stale).
 `max_execution_time` should read 120000; it is persisted, and `release.sh` sets it again on every release. If it
