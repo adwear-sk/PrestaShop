@@ -17,7 +17,9 @@ Read `.ai/WORKFLOW.md` and, for theme diffs, the styling guide in memory
   (checkout, cart flyout, combination change), missing escaping in templates.
 - **Prod safety:** `deploy/sql` not idempotent or missing `COLLATE utf8mb4_bin` on text guards; edited an already
   shipped migration; module install-state change without version bump/upgrade script; override not allowlisted
-  in `.gitignore`; one-off scripts committed; secrets/credentials in the diff; anything relying on local-only config.
+  in `.gitignore`; one-off scripts committed; secrets/credentials in the diff; anything relying on local-only config;
+  a change to `deploy/` scripts, crontab, Caddyfile or compose that alters how a failure shows or is fixed without
+  the matching card in `deploy/RUNBOOK.md` / check in `deploy/diagnose.sh` (PLAUSIBLE unless clearly stale).
 - **Conventions:** `adw-form` for forms, `material-icons-outlined`, Slovak copy, CSS in the right layer, reuse
   of shared partials, strict types/typed PHP, no `Db::getInstance()` in new Symfony-style code.
 - **Core changes:** any edit under `classes/`, `controllers/`, `src/`, `app/`, `config/`, `admin-dev/`, `js/` or
