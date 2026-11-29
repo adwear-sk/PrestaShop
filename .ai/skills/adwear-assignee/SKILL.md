@@ -36,6 +36,10 @@ refer to a finding by file:line and the secret's *kind*.
 ## 2. Resume
 
 1. Read `.ai/work/<a>/progress.md` (create it with a header if missing). The last entry says where you stopped.
+   **Archive what is finished:** files of items that are now `done` (integrated by main) move to
+   `.ai/work/archive/<YYYY-MM>/<a>/`, same layout, so board paths still resolve there; keep what an open item
+   still needs. Then restart `progress.md` with a short header: where the archive is, what is still open.
+   The board, not this folder, is the record.
 2. `git -C <checkout> status` plus the same for `themes/adwear` and each `modules/*` repo in the checkout:
    uncommitted work from an earlier session is yours to finish or explain — never discard it.
 3. Load `ArtifactData` (ToolSearch `select:ArtifactData`). Query `items` where `assignee` == `<a>`; for each, read
