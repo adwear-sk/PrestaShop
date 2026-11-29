@@ -98,6 +98,7 @@ services:
       - ./custom/modules/adwear_quote:/var/www/html/modules/adwear_quote
       - ./custom/modules/adwear_anda:/var/www/html/modules/adwear_anda
       - ./custom/modules/adwear_canis:/var/www/html/modules/adwear_canis
+      - ./custom/modules/adwear_invoicing:/var/www/html/modules/adwear_invoicing
       - ./custom/themes/adwear:/var/www/html/themes/adwear
     depends_on:
       mysql:
