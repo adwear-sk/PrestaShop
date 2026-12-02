@@ -41,7 +41,7 @@ A push-to-deploy setup for a single PrestaShop store on a Hetzner VPS.
 ## One-time setup
 
 ### 1. Create the VPS
-Hetzner Cloud → Ubuntu 24.04, CX22 or larger. Note the IP.
+Hetzner Cloud → Ubuntu 24.04, CPX22 (80 GB disk) or larger; prod runs on a CPX22. Note the IP.
 
 ### 2. Provision it
 ```bash
@@ -171,6 +171,67 @@ works too. Without the marker file it refuses to run, so a wrong path or an unpl
 never gets the backup.
 It writes a dated folder (verified full DB dump, `/opt/adwear`, the config/mails/upload volumes, checksums)
 and updates the `img/` and `download/` mirrors; it keeps the newest 8 folders plus the first of each month.
+
+---
+
+## Disaster recovery (server or Hetzner account lost)
+
+Rebuild on a new VPS from the owner's copy (`~/adwear-backups`, see § 10). Pick the newest dated folder
+`<D>`. Orders placed after that copy are lost: check the payment and carrier dashboards for them.
+If only the server is lost and a Storage Box from § 10 exists, its nightly borg archive is newer: restore
+from it instead (passphrase + key export from Bitwarden, a new SSH key added on the box).
+
+Peak disk use is ~55 GB (img staged once and copied once, MySQL, the app image): take the same 80 GB class
+as today (CPX22), not a 40 GB CX22.
+
+1. **New server:** § 1–2 (create + provision; paste the existing `adwear-deploy.pub` and the owner's own
+   public key, so `SSH_KEY` stays valid and the copies below work), § 3 (DNS to the new IP), § 5 (update
+   `SSH_HOST` in every repo that deploys: PrestaShop, the theme and each custom module; with a new deploy
+   key, `SSH_KEY` too). The old IP is also the default in `bin/backup-pull.sh` and `bin/pull-prod.sh`
+   (`PROD_SSH`) and in the .ai skills/agents: update it, and accept the new host key once
+   (`ssh deploy@<vps-ip> true`), or the weekly backup pull stops.
+2. **Host files:** copy the folder `<D>` to the VPS (`scp -r <D> deploy@<vps-ip>:restore-db`) and unpack
+   `host.tar.gz` as `deploy` in `/opt/adwear` (`tar -xzf ~/restore-db/host.tar.gz -C /opt/adwear`). That
+   brings `.env` (with `APP_IMAGE` pinned), the compose file, the Caddyfile, `custom/` (modules + theme) and
+   the cron scripts.
+3. **Images:** load the Caddy image as in § 6 (built from `deploy/caddy` in git); log in to GHCR as in § 7
+   (a new PAT with `read:packages`; the old login lived only on the lost server), then
+   `docker compose pull app`.
+4. **Database:**
+   ```bash
+   docker compose up -d mysql      # wait until `docker compose ps` shows it healthy
+   gunzip < ~/restore-db/db.sql.gz | docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot "$MYSQL_DATABASE"'
+   ```
+5. **Files:** copy `img/` and `download/` up with rsync (resumable; needs ~25 GB free on the VPS while
+   staging), then fill the volumes. Files must belong to www-data (33):
+   ```bash
+   rsync -a --info=progress2 ~/adwear-backups/img ~/adwear-backups/download deploy@<vps-ip>:restore/  # from the PC
+   docker compose create app       # creates the named volumes
+   for v in img download; do docker run --rm -v ~/restore/$v:/src:ro -v adwear_ps-$v:/dst alpine:3.20 \
+     sh -c 'cp -a /src/. /dst/ && chown -R 33:33 /dst' && rm -rf ~/restore/$v; done
+   mkdir ~/restore/v && tar -xzf ~/restore-db/volumes.tar.gz -C ~/restore/v
+   docker run --rm -v ~/restore/v:/x:ro -v adwear_ps-config:/c -v adwear_ps-mails:/m -v adwear_ps-upload:/u alpine:3.20 \
+     sh -c 'cp -a /x/app/config/. /c/ && cp -a /x/mails/. /m/ && cp -a /x/upload/. /u/ && chown -R 33:33 /c /m /u'
+   rm -rf ~/restore ~/restore-db       # holds customer data and .env
+   ```
+   `ps-var` is not backed up: it only holds caches, logs and the supplier feed downloads, which the next
+   sync fetches again. Anda's feed answers only the old server's IP: ask Anda to allow the new one.
+6. **Release:** `/opt/adwear/release.sh "$(sed -n 's/^APP_IMAGE=//p' .env)"` runs every post-step
+   (config sync, migrations, mail layouts, cache, .htaccess, robots.txt, crontab). Then
+   `docker compose up -d caddy`; the TLS certificate comes on the first request once DNS points here.
+7. **Off-site backup:** the restored `.env` may still name the old Storage Box, but its SSH key lived in
+   `~/.ssh` on the lost server. Redo the § 10 setup with a new key; if the Hetzner account was lost, that
+   means a new box, a new `BORG_REPO`, `repo-create` and a new key export to Bitwarden. Until then, empty
+   `BORG_REPO` in `.env` so `backup.sh` makes the local dump without failing.
+8. **Verify:** run `./backup.sh` once (the first dump on the new box), then `diagnose.sh`. Until the first
+   night it still shows the sync markers (`logs/.ok-*`, not backed up) as missing; everything else must be
+   green. Then the home page, a category, a product page with its photo and the back-office login.
+
+**Drill 2026-12-02** (from the 2026-12-02 copy into an isolated local stack, no internet): unpack host 0 s,
+MySQL start 21 s, DB load 60 s, img volume 13 min 52 s (24 GB, 1.25M files), the other volumes 21 s,
+app image 1 min 41 s, release steps 41 s; home, category, product + photo, robots.txt and the back-office
+login all 200. About 18 minutes of machine time. On a real rebuild, add the VPS setup and uploading 24 GB
+from home (at 50 Mbit/s upload ~1 h, at 10 Mbit/s ~5 h). Repeat the drill every quarter.
 
 ---
 

@@ -270,7 +270,7 @@ Take a fresh dump before anything else: `./backup.sh`. Then decide what to resto
   Each dated folder holds `db.sql.gz` (load it with the command above), `host.tar.gz` (`/opt/adwear`, incl. `.env`)
   and `volumes.tar.gz` (config, mails, upload); `img/` and `download/` next to them are mirrors of those volumes.
   Hetzner Cloud Backups of the server (if enabled in the console) are the other fallback. The full
-  disaster-recovery procedure (server lost) is board item `ops-backups-offsite`, step s60 (a timed restore drill).
+  rebuild on a new server (server or Hetzner account lost) is README.md § Disaster recovery.
 
 **Verify:** the shop shows recent products and orders; `diagnose.sh` green.
 
