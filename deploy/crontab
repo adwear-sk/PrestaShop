@@ -33,6 +33,10 @@
 # refresh which categories show (a leaf hides until it has a buyable product). After
 # the Anda import (02:15) and the Malfini prices (05:00); the stock syncs run hourly.
 30 5 * * * cd /opt/adwear && flock -n /tmp/catalog-apply.lock docker compose exec -T -u www-data app php -d memory_limit=-1 bin/console adwear:catalog:apply >> logs/cron-catalog-apply.log 2>&1 && touch logs/.ok-catalog-apply
+# XML sitemap + robots.txt Sitemap line (sitemap.sh, see its header). After the
+# catalog apply, so the day's new and hidden products are in; release.sh also
+# runs it after every recreate. The script touches logs/.ok-sitemap itself.
+0 6 * * * flock -n /tmp/sitemap.lock /opt/adwear/sitemap.sh >> /opt/adwear/logs/cron-sitemap.log 2>&1
 
 # Anda syncs (adwear_anda). Each run downloads its feeds first; they answer
 # only this server's IP. sync-products also applies prices and stock, so new

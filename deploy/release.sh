@@ -170,7 +170,12 @@ docker compose exec -T -u www-data app php -r "require '/var/www/html/config/con
 docker compose exec -T -u www-data app php -r "require '/var/www/html/config/config.inc.php'; exit(Tools::generateRobotsFile(true) ? 0 : 1);" || echo "WARNING: robots.txt generation failed"
 # scp does not preserve the exec bit, and the crons call these
 # scripts directly.
-chmod +x /opt/adwear/prune-logs.sh /opt/adwear/prune-visitors.sh /opt/adwear/prune-history.sh /opt/adwear/healthcheck.sh /opt/adwear/backup.sh /opt/adwear/mysql-weekly.sh /opt/adwear/diagnose.sh
+chmod +x /opt/adwear/prune-logs.sh /opt/adwear/prune-visitors.sh /opt/adwear/prune-history.sh /opt/adwear/healthcheck.sh /opt/adwear/backup.sh /opt/adwear/mysql-weekly.sh /opt/adwear/diagnose.sh /opt/adwear/sitemap.sh
+# The XML sitemap is in the same ephemeral layer. sitemap.sh rebuilds it and
+# then robots.txt again, now with its Sitemap: line. Non-fatal: without it the
+# shop still works, robots.txt from the step above stays, and healthcheck.sh
+# flags the stale logs/.ok-sitemap.
+flock -w 120 /tmp/sitemap.lock /opt/adwear/sitemap.sh >> logs/cron-sitemap.log 2>&1 || echo "WARNING: sitemap generation failed or its lock was held for 2 min (see logs/cron-sitemap.log)"
 # Install the git-managed cron schedule (deploy/crontab).
 crontab /opt/adwear/crontab
 

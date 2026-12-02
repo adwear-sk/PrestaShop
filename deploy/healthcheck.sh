@@ -22,8 +22,8 @@
 #   - the Malfini, Anda and Canis syncs, via the logs/.ok-* markers the crontab touches on
 #     success. A container compiled while MySQL restarted on 2026-10-24 lost the
 #     module's commands and the syncs failed for 10 days with the site at 200.
-#     The nightly prune-history.sh and the 05:30 catalog apply touch their own
-#     logs/.ok-* markers the same way.
+#     The nightly prune-history.sh, the 05:30 catalog apply and the 06:00
+#     sitemap.sh touch their own logs/.ok-* markers the same way.
 #   - MySQL: reachable, connections below max_connections, and no burst of
 #     queries killed at max_execution_time (the 2026-11-10 crawler outage held
 #     every connection with 2-minute facet counts while the homepage was cached).
@@ -214,6 +214,7 @@ check_marker canis-fetch "$DAILY_MAX_AGE"
 check_marker canis-sync "$DAILY_MAX_AGE"
 check_marker prune-history "$DAILY_MAX_AGE"
 check_marker catalog-apply "$DAILY_MAX_AGE"
+check_marker sitemap "$DAILY_MAX_AGE"
 check_mysql
 
 ADMIN_DIR=$(admin_dir)

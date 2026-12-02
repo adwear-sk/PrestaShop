@@ -32,6 +32,7 @@ ssh adwear /opt/adwear/diagnose.sh
 | back office login not 200 while the shop is 200 | [Back office 500, shop works](#back-office-500-shop-works) |
 | disk ≥ 85 % | [Disk full](#disk-full) |
 | a sync/marker too old, `adwear:malfini` / `adwear:anda` has no commands | [Sync stale](#sync-stale) |
+| `sitemap` marker too old | [Sitemap missing](#sitemap-missing) |
 | `max_execution_time` not 120000, updates wait for a reboot | [After a reboot](#after-a-reboot) |
 | no recent DB dump, or data is gone | [Data loss](#data-loss) |
 | category page `/1002-vetrovky` 404 | [Pages 404](#pages-404) |
@@ -144,6 +145,26 @@ it again. The restart makes sure no Apache worker keeps the old container.
   ```
 
 **Verify:** the marker is fresh again (manual run or the next cron run); the `diagnose.sh` line turns `ok`.
+
+## Sitemap missing
+
+The XML sitemap (`/1_index_sitemap.xml`) and the `Sitemap:` line in robots.txt come from `sitemap.sh`: every night
+at 06:00 and after every release. The files live in the container layer, so a recreate wipes them until the script
+runs again. Search Console reports a sitemap that can't be fetched; `diagnose.sh` shows a stale `sitemap` marker.
+
+**Check:** `tail -n 20 logs/cron-sitemap.log`. A `FAILED:` line names the check that failed:
+- `no sitemap index` or `only N URLs`: gsitemap stopped part-way. From the CLI it can't continue past a split
+  (25,000 URLs or 100 MB memory); the catalogue has outgrown one file, so the script needs the HTTP cron URL instead.
+- `contains a ?controller= URL`: a page type slipped past the exclusions in `sitemap.sh`; add it there.
+- `robots.txt lacks 'Sitemap: …'`: robots.txt was written without the index file present.
+
+**Fix:** run it by hand (the lock keeps it from overlapping the cron):
+```
+flock -n /tmp/sitemap.lock /opt/adwear/sitemap.sh
+```
+
+**Verify:** it ends with `ok: N URLs`, `curl -sI https://www.adwear.sk/1_index_sitemap.xml` returns 200, and
+`curl -s https://www.adwear.sk/robots.txt | grep Sitemap` shows the line.
 
 ## Back office 500, shop works
 

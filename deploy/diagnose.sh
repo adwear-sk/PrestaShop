@@ -160,11 +160,12 @@ fi
 
 head_ "Syncs and nightly jobs (logs/.ok-* markers)"
 now=$(date +%s)
-for m in sync-stock:4 sync-anda-stock:4 sync-products:26 sync-prices:26 sync-anda-products:26 catalog-apply:26 prune-history:26; do
+for m in sync-stock:4 sync-anda-stock:4 sync-products:26 sync-prices:26 sync-anda-products:26 catalog-apply:26 prune-history:26 sitemap:26; do
   name=${m%%:*}; max_h=${m##*:}; f=logs/.ok-$name
-  if [ ! -e "$f" ]; then bad "$name: no marker yet  → card 'Sync stale'"; continue; fi
+  card='Sync stale'; [ "$name" = sitemap ] && card='Sitemap missing'
+  if [ ! -e "$f" ]; then bad "$name: no marker yet  → card '$card'"; continue; fi
   age=$((now - $(stat -c %Y "$f"))); age_h=$((age / 3600))
-  if [ "$age" -gt $((max_h * 3600)) ]; then bad "$name last succeeded ${age_h} h ago (limit ${max_h} h)  → card 'Sync stale'"; else ok "$name ${age_h} h ago"; fi
+  if [ "$age" -gt $((max_h * 3600)) ]; then bad "$name last succeeded ${age_h} h ago (limit ${max_h} h)  → card '$card'"; else ok "$name ${age_h} h ago"; fi
 done
 # A container compiled while MySQL was down has no module commands; the syncs then
 # fail silently while the site stays 200 (2026-10-24, 10 days unnoticed). Skipped while
