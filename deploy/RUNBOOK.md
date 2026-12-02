@@ -266,9 +266,11 @@ Take a fresh dump before anything else: `./backup.sh`. Then decide what to resto
   ```
   gunzip < backups/db-<stamp>.sql.gz | docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot "$MYSQL_DATABASE"'
   ```
-- Off-site copies and the full disaster-recovery procedure (server lost) are board item `ops-backups-offsite`,
-  step s60 (a timed restore drill), which lands in README.md. Until it does, Hetzner Cloud Backups of the server
-  (if enabled in the console) are the off-site fallback.
+- Off the server: the owner's weekly copy on the external HDD (`bin/backup-pull.sh`, see README.md § 10).
+  Each dated folder holds `db.sql.gz` (load it with the command above), `host.tar.gz` (`/opt/adwear`, incl. `.env`)
+  and `volumes.tar.gz` (config, mails, upload); `img/` and `download/` next to them are mirrors of those volumes.
+  Hetzner Cloud Backups of the server (if enabled in the console) are the other fallback. The full
+  disaster-recovery procedure (server lost) is board item `ops-backups-offsite`, step s60 (a timed restore drill).
 
 **Verify:** the shop shows recent products and orders; `diagnose.sh` green.
 
