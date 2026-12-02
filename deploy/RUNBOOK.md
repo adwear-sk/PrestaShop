@@ -266,7 +266,7 @@ Take a fresh dump before anything else: `./backup.sh`. Then decide what to resto
   ```
   gunzip < backups/db-<stamp>.sql.gz | docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot "$MYSQL_DATABASE"'
   ```
-- Off the server: the owner's weekly copy on the external HDD (`bin/backup-pull.sh`, see README.md § 10).
+- Off the server: the owner's weekly copy on their PC (`bin/backup-pull.sh`, see README.md § 10).
   Each dated folder holds `db.sql.gz` (load it with the command above), `host.tar.gz` (`/opt/adwear`, incl. `.env`)
   and `volumes.tar.gz` (config, mails, upload); `img/` and `download/` next to them are mirrors of those volumes.
   Hetzner Cloud Backups of the server (if enabled in the console) are the other fallback. The full

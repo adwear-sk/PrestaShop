@@ -160,13 +160,15 @@ them. Until `BORG_REPO` is set, `backup.sh` makes the local dump only and report
 off-site copy to healthchecks.
 
 **Weekly copy on the owner's disk.** Until the Storage Box is set up this is the only copy off the server.
-From WSL, with the external HDD plugged in (keep the drive BitLocker-encrypted, it holds customer data
+From WSL on the owner's PC (keep the disk BitLocker-encrypted, it holds customer data
 and `.env`):
 ```bash
-mkdir -p /mnt/e/adwear-backups && touch /mnt/e/adwear-backups/.adwear-backup-target   # once per disk
-bin/backup-pull.sh /mnt/e/adwear-backups      # read-only on prod; first run ~23 GB, then only changes
+mkdir -p ~/adwear-backups && touch ~/adwear-backups/.adwear-backup-target   # once per target
+bin/backup-pull.sh ~/adwear-backups      # read-only on prod; first run ~23 GB, then only changes
 ```
-Without the marker file it refuses to run, so an unplugged disk never gets the backup written into WSL.
+A WSL path is much faster than `/mnt/c` for img/'s ~1M small files; an external disk (`/mnt/<drive>/…`)
+works too. Without the marker file it refuses to run, so a wrong path or an unplugged external disk
+never gets the backup.
 It writes a dated folder (verified full DB dump, `/opt/adwear`, the config/mails/upload volumes, checksums)
 and updates the `img/` and `download/` mirrors; it keeps the newest 8 folders plus the first of each month.
 

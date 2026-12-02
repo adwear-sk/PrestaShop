@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 #
-# Weekly backup of www.adwear.sk to a local disk (an external HDD). Only reads from prod.
+# Weekly backup of www.adwear.sk to the owner's PC. Only reads from prod.
 #
-#   bin/backup-pull.sh /mnt/e/adwear-backups
-#   ADWEAR_BACKUP_DIR=/mnt/e/adwear-backups bin/backup-pull.sh
+#   bin/backup-pull.sh ~/adwear-backups
+#   ADWEAR_BACKUP_DIR=~/adwear-backups bin/backup-pull.sh
 #
-# The target must hold the marker file .adwear-backup-target, so an unplugged disk (an empty /mnt/e
-# left on the WSL disk) never receives the backup. Once per disk:
-#   mkdir -p /mnt/e/adwear-backups && touch /mnt/e/adwear-backups/.adwear-backup-target
+# Prefer a WSL path (~/…): img/ is ~1M small files, which are slow to write to /mnt/c (NTFS via drvfs).
+# An external disk (/mnt/<drive>/…) works too.
+#
+# The target must hold the marker file .adwear-backup-target, so a mistyped path or an unplugged
+# external disk (an empty /mnt/<drive> left on the WSL disk) never receives the backup. Once per target:
+#   mkdir -p ~/adwear-backups && touch ~/adwear-backups/.adwear-backup-target
 #
 # Layout under the target:
 #   <YYYY-MM-DD>/db.sql.gz       fresh full dump, checked for mysqldump's completion trailer
@@ -19,7 +22,7 @@
 #   last-ok                      date of the last complete run
 #
 # Keeps the newest 8 dated folders plus the first folder of every month.
-# The target holds customer data and the prod secrets in .env: keep the disk encrypted (BitLocker).
+# The target holds customer data and the prod secrets in .env: keep the PC's disk encrypted (BitLocker).
 # The umask below protects nothing on an NTFS disk (drvfs stores no Linux permissions).
 # Restore: deploy/README.md (fresh VPS) + RUNBOOK.md § Data loss; load db.sql.gz, untar the rest.
 #
@@ -38,7 +41,7 @@ log() { echo -e "\n* $*"; }
 prod() { ssh -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=8 "$PROD" "cd $PROD_DIR && $1"; }
 
 [ -n "$DEST" ] || die "usage: $0 <target dir> (or set ADWEAR_BACKUP_DIR)"
-[ -f "$DEST/.adwear-backup-target" ] || die "$DEST/.adwear-backup-target missing — is the disk plugged in? (first time: see the header)"
+[ -f "$DEST/.adwear-backup-target" ] || die "$DEST/.adwear-backup-target missing — wrong path or disk not plugged in? (first time: see the header)"
 umask 077
 exec 9>"$DEST/.lock"
 flock -n 9 || die "another backup-pull is writing to $DEST"
