@@ -158,24 +158,14 @@
                                       </td>
                                       <td bgcolor="#FDFDFD" colspan="3"> {total_discounts} </td>
                                     </tr>
-                                    <tr class="order_summary">
-                                      <td bgcolor="#FDFDFD" colspan="3" align="{{ align_right }}">
-                                        {{ 'Gift-wrapping'|trans({}, 'Emails.Body', locale)|raw }}
-                                      </td>
-                                      <td bgcolor="#FDFDFD" colspan="3"> {total_wrapping} </td>
-                                    </tr>
+                                    {# Adwear: no gift wrapping is offered #}
                                     <tr class="order_summary">
                                       <td bgcolor="#FDFDFD" colspan="3" align="{{ align_right }}">
                                         {{ 'Shipping'|trans({}, 'Emails.Body', locale)|raw }}
                                       </td>
                                       <td bgcolor="#FDFDFD" colspan="3"> {total_shipping} </td>
                                     </tr>
-                                    <tr class="order_summary">
-                                      <td bgcolor="#FDFDFD" colspan="3" align="{{ align_right }}">
-                                        {{ 'Including total tax'|trans({}, 'Emails.Body', locale)|raw }}
-                                      </td>
-                                      <td bgcolor="#FDFDFD" colspan="3"> {total_tax_paid} </td>
-                                    </tr>
+                                    {# Adwear: the seller is not a VAT payer, so no tax row #}
                                     <tr class="order_summary">
                                       <td bgcolor="#FDFDFD" colspan="3" align="{{ align_right }}">
                                         {{ 'Total paid'|trans({}, 'Emails.Body', locale)|raw }}

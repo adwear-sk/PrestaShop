@@ -23,7 +23,7 @@
                                       <!-- H2 TITLE BEGINING -->
                                       <tr>
                                         <td align="{{ align_left }}" style="font-size:0px;padding:10px 25px;padding-top:0px;padding-bottom:25px;word-break:break-word;">
-                                          <div style="font-family:Open sans, arial, sans-serif;font-size:16px;line-height:25px;text-align:{{ align_left }};color:#363A41;">ďakujeme, vašu žiadosť o cenovú ponuku sme prijali. Zatiaľ nič neplatíte: pripravíme vám ponuku a pošleme ju na tento e-mail. Objednávku potvrdíte, až keď ponuku odsúhlasíte.</div>
+                                          <div style="font-family:Open sans, arial, sans-serif;font-size:16px;line-height:25px;text-align:{{ align_left }};color:#363A41;">ďakujeme, vašu nezáväznú žiadosť o cenovú ponuku sme prijali. Odoslaním tejto žiadosti nevzniká povinnosť kúpiť ani zaplatiť. Podmienky prípadnej objednávky vám predložíme v ponuke, ktorú vám pošleme na tento e-mail.</div>
                                         </td>
                                       </tr>
                                       <!-- H2 TITLE ENDING -->
@@ -187,12 +187,7 @@
                                       </td>
                                       <td bgcolor="#FDFDFD" colspan="3"> {total_shipping} </td>
                                     </tr>
-                                    <tr class="order_summary">
-                                      <td bgcolor="#FDFDFD" colspan="3" align="{{ align_right }}">
-                                        {{ 'Including total tax'|trans({}, 'Emails.Body', locale)|raw }}
-                                      </td>
-                                      <td bgcolor="#FDFDFD" colspan="3"> {total_tax_paid} </td>
-                                    </tr>
+                                    {# Adwear: the seller is not a VAT payer, so no tax row #}
                                     <tr class="order_summary">
                                       <td bgcolor="#FDFDFD" colspan="3" align="{{ align_right }}">
                                         Spolu (predbežne)
@@ -270,11 +265,7 @@
                                           <div style="font-family:Open sans, arial, sans-serif;font-size:16px;line-height:25px;text-align:{{ align_left }};color:#363A41;"><span class="label">{{ 'Carrier:'|trans({}, 'Emails.Body', locale)|raw }}</span> {carrier}</div>
                                         </td>
                                       </tr>
-                                      <tr>
-                                        <td align="{{ align_left }}" style="font-size:0px;padding:10px 25px;padding-top:0;word-break:break-word;">
-                                          <div style="font-family:Open sans, arial, sans-serif;font-size:16px;line-height:25px;text-align:{{ align_left }};color:#363A41;"><span class="label">{{ 'Recycled packaging:'|trans({}, 'Emails.Body', locale)|raw }}</span> {recycled_packaging_label}</div>
-                                        </td>
-                                      </tr>
+                                      {# Adwear: no recycled packaging is offered (PS_RECYCLABLE_PACK=0) #}
                                     </tbody>
                                   </table>
                                 </td>
@@ -378,7 +369,7 @@
                             <tbody>
                               <tr>
                                 <td align="{{ align_left }}" style="font-size:0px;padding:10px 25px;word-break:break-word;">
-                                  <div style="font-family:Open sans, arial, sans-serif;font-size:14px;line-height:25px;text-align:{{ align_left }};color:#363A41;">Stav žiadosti nájdete vo svojom účte v sekcii <a href="{history_url}" target="_blank">História objednávok</a>.</div>
+                                  <div style="font-family:Open sans, arial, sans-serif;font-size:14px;line-height:25px;text-align:{{ align_left }};color:#363A41;">Žiadosť nájdete <a href="{history_url}" target="_blank">vo svojom účte</a>.</div>
                                 </td>
                               </tr>
                             </tbody>
@@ -405,7 +396,7 @@
                             <tbody>
                               <tr>
                                 <td align="{{ align_left }}" style="font-size:0px;padding:10px 25px;padding-top:0;word-break:break-word;">
-                                  <div style="font-family:Open sans, arial, sans-serif;font-size:14px;line-height:25px;text-align:{{ align_left }};color:#363A41;">{{ 'If you have a guest account, you can follow your order via the <a href="{guest_tracking_url}" target="_blank">%guest_tracking_label%</a> section on our shop.'|trans({'%guest_tracking_label%': 'Guest Tracking'|trans({}, 'Shop.Theme.Customeraccount', locale)}, 'Emails.Body', locale)|raw }}</div>
+                                  <div style="font-family:Open sans, arial, sans-serif;font-size:14px;line-height:25px;text-align:{{ align_left }};color:#363A41;">Ak ste žiadosť odoslali bez registrácie, nájdete ju v sekcii <a href="{guest_tracking_url}" target="_blank">Sledovanie pre návštevníkov</a>.</div>
                                 </td>
                               </tr>
                             </tbody>

@@ -187,12 +187,7 @@
                                       </td>
                                       <td bgcolor="#FDFDFD" colspan="3"> {total_shipping} </td>
                                     </tr>
-                                    <tr class="order_summary">
-                                      <td bgcolor="#FDFDFD" colspan="3" align="{{ align_right }}">
-                                        {{ 'Including total tax'|trans({}, 'Emails.Body', locale)|raw }}
-                                      </td>
-                                      <td bgcolor="#FDFDFD" colspan="3"> {total_tax_paid} </td>
-                                    </tr>
+                                    {# Adwear: the seller is not a VAT payer, so no tax row #}
                                     <tr class="order_summary">
                                       <td bgcolor="#FDFDFD" colspan="3" align="{{ align_right }}">
                                         {{ 'Total paid'|trans({}, 'Emails.Body', locale)|raw }}
@@ -275,11 +270,7 @@
                                           <div style="font-family:Open sans, arial, sans-serif;font-size:16px;line-height:25px;text-align:{{ align_left }};color:#363A41;"><span class="label">{{ 'Payment:'|trans({}, 'Emails.Body', locale)|raw }}</span> {payment}</div>
                                         </td>
                                       </tr>
-                                      <tr>
-                                        <td align="{{ align_left }}" style="font-size:0px;padding:10px 25px;padding-top:0;word-break:break-word;">
-                                          <div style="font-family:Open sans, arial, sans-serif;font-size:16px;line-height:25px;text-align:{{ align_left }};color:#363A41;"><span class="label">{{ 'Recycled packaging:'|trans({}, 'Emails.Body', locale)|raw }}</span> {recycled_packaging_label}</div>
-                                        </td>
-                                      </tr>
+                                      {# Adwear: no recycled packaging is offered (PS_RECYCLABLE_PACK=0) #}
                                     </tbody>
                                   </table>
                                 </td>

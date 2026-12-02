@@ -19,7 +19,10 @@ Read `.ai/WORKFLOW.md` and, for theme diffs, the styling guide in memory
   shipped migration; module install-state change without version bump/upgrade script; override not allowlisted
   in `.gitignore`; one-off scripts committed; secrets/credentials in the diff; anything relying on local-only config;
   a change to `deploy/` scripts, crontab, Caddyfile or compose that alters how a failure shows or is fixed without
-  the matching card in `deploy/RUNBOOK.md` / check in `deploy/diagnose.sh` (PLAUSIBLE unless clearly stale).
+  the matching card in `deploy/RUNBOOK.md` / check in `deploy/diagnose.sh` (PLAUSIBLE unless clearly stale);
+  a shipped mail file (`themes/*/mails`, `modules/*/mails`, `mails/themes`) pointing at `localhost`, the shop's
+  own host or `/mails/themes/` assets by a literal URL instead of a `{shop_url}`-style variable — it breaks
+  images/links on prod (w3.org / Google Fonts URLs are fine).
 - **Conventions:** `adw-form` for forms, `material-icons-outlined`, Slovak copy, CSS in the right layer, reuse
   of shared partials, strict types/typed PHP, no `Db::getInstance()` in new Symfony-style code.
 - **Core changes:** any edit under `classes/`, `controllers/`, `src/`, `app/`, `config/`, `admin-dev/`, `js/` or
