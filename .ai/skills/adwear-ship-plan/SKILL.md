@@ -20,6 +20,10 @@ module/theme `main` → rsync + `app` restart (the pinned image stays). This ski
 Prints only repos with unpushed commits or a dirty tree. Uncommitted changes are **not shippable** — call them out.
 Worktree branches (`wt/<name>`) must be merged into `production` / `main` before they ship; list them separately.
 
+**Smoke gate:** run `bin/smoke.sh http://localhost:8001` (main checkout, every repo at what will ship). It checks
+home, a category, a product, the cart and the BO login for their content, read-only. Red → the plan is `Blocked`
+with the failing lines, and no push commands are handed out.
+
 ## 2. Classify what each queued commit needs on prod
 
 Read each unpushed diff (`git -C <repo> show --stat <sha>`) and flag:
@@ -46,6 +50,7 @@ Read each unpushed diff (`git -C <repo> show --stat <sha>`) and flag:
 ## 4. Output
 
 ```
+Smoke:    OK (bin/smoke.sh http://localhost:8001) | FAILED: <failing lines>
 Queued:   <repo>: <n> commits — <one-line themes>
 Blocked:  <repo>: uncommitted / unmerged wt branch / untested migration
 Plan:

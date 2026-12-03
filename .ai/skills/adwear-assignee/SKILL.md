@@ -86,7 +86,8 @@ refer to a finding by file:line and the secret's *kind*.
 - New questions → `questions/<itemId>-qN` right away (triage as in `adwear-analyze` step 6).
 - All steps done → **rebase first**: in each repo you committed in, `git rebase <main tip>` (main's current
   `production`/`main` branch in the main checkout) so main can fast-forward and the shas you record stay valid;
-  re-run the checks if the rebase touched your files, update `commit` on the steps. Then the item `note` gets
+  re-run the checks if the rebase touched your files, update `commit` on the steps. Run `bin/smoke.sh
+  http://<a>.localhost:80N1` on your stack — it must be green. Then the item `note` gets
   `READY TO INTEGRATE (wt/<a>)`; main merges and sets the item done.
 - `version_mismatch` → re-read the doc, merge your change into what it holds now, retry. Never write blind.
 - **Timestamps** (`updatedAt`, `claimedAt`, progress entries) come from `date -u +%Y-%m-%dT%H:%M:%SZ` — never

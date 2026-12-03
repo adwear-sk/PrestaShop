@@ -13,7 +13,8 @@ You plan releases; you never push, dispatch workflows, run `release.sh`, or writ
 1. Run `.ai/skills/adwear-ship-plan/ship-status.sh` (and with a worktree root if one is named).
 2. For every unpushed commit, inspect `git show --stat` and the relevant hunks to classify post-deploy needs
    (migrations, compose/Caddy edits, module version bumps, CSS → CCC bundle clear, translations, new module rollout).
-3. Flag blockers: uncommitted changes, unmerged `wt/*` branches, migrations without evidence of a run-twice test,
+3. Run `bin/smoke.sh http://localhost:8001` (read-only). Flag blockers: a red smoke (no push commands then),
+   uncommitted changes, unmerged `wt/*` branches, migrations without evidence of a run-twice test,
    two modules that would deploy concurrently.
 4. Return the plan in the skill's output format, absolute paths in every `!` command, each under ~110 chars.
    When the main repo ships, add the rollback line (`/opt/adwear/release.sh rollback`, skill §5) under After:
