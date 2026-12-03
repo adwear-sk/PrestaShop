@@ -183,6 +183,10 @@ Past case: 2026-10-07, mail was set to sendmail and then to SSL on port 587 unti
   then names that address.
 - `e-mail logging is off`: switch *Log e-mails* back on (*Advanced Parameters → E-mail*); the checks rely on it.
   Don't press *Erase all e-mails* there either: until the next send the check reads that as a failure.
+- Bounces are invisible to both checks: Websupport accepted the mail, so PrestaShop counts it as sent. The returned
+  "Undelivered" reply lands in `obchod@`, where a webmail filter (from `mailer-daemon` or an "Undelivered" /
+  "Nedoručiteľná" / "Delivery Status Notification" subject) moves it to the folder `Nedoručené`. Look there now and
+  then; each entry names the customer address, so find the order and contact the customer another way.
 
 **Fix, by error:**
 - `Failed to authenticate` (code 535): the `obchod@adwear.sk` password was changed in Websupport. Enter the new one
