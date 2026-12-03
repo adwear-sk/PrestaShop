@@ -27,6 +27,11 @@
 #   - MySQL: reachable, connections below max_connections, and no burst of
 #     queries killed at max_execution_time (the 2026-11-10 crawler outage held
 #     every connection with 2-minute facet counts while the homepage was cached).
+#   - shop mail: a "Mailer Error" in ps_log newer than the last sent mail
+#     (ps_mail), and once an hour a TCP connect to the SMTP server. A failed send
+#     shows only in the back office logs, and nobody misses an order mail.
+#     PrestaShopLogger stores each distinct message once, so the same error after
+#     a recovery leaves no new row; the hourly connect covers the network side.
 #
 # Output goes to logs/cron-healthcheck.log. Failures are logged on every run so
 # an ongoing outage is visible in the tail; recoveries are logged once.
@@ -166,6 +171,55 @@ check_mysql() {
   fi
 }
 
+# Runs SQL from stdin in the shop database as root, inside the mysql container.
+sql() {
+  timeout 30 docker compose exec -T mysql sh -c \
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --connect-timeout=5 -uroot -N -B "$MYSQL_DATABASE"' 2>/dev/null
+}
+
+smtp_reachable() { timeout 10 bash -c "</dev/tcp/$1/$2" 2>/dev/null; }
+
+check_mail() {
+  local prefix rows method server port failing
+  prefix=$(sed -n 's/^DB_PREFIX=//p' .env 2>/dev/null | tail -1)
+  prefix=${prefix:-ps_}
+  case $prefix in *[!A-Za-z0-9_]*) prefix=ps_ ;; esac
+  # classes/Mail.php logs a failed send as "Mailer Error: ..." with object_type
+  # MailerMessage; a successful one adds a ps_mail row (PS_LOG_EMAILS=1).
+  # Shop rows win over group rows over global, as in Configuration::get().
+  rows=$(sql <<SQL
+SELECT name, value FROM ${prefix}configuration
+WHERE name IN ('PS_MAIL_METHOD', 'PS_MAIL_SERVER', 'PS_MAIL_SMTP_PORT', 'PS_LOG_EMAILS')
+ORDER BY id_shop IS NULL, id_shop_group IS NULL;
+SELECT 'failing', COALESCE((SELECT MAX(date_add) FROM ${prefix}log WHERE object_type = 'MailerMessage')
+  > COALESCE((SELECT MAX(date_add) FROM ${prefix}mail), '1970-01-01'), 0);
+SQL
+)
+  [ -n "$rows" ] || return 0
+  v() { printf '%s\n' "$rows" | awk -F'\t' -v k="$1" '$1 == k {print $2; exit}'; }
+  method=$(v PS_MAIL_METHOD); server=$(v PS_MAIL_SERVER); port=$(v PS_MAIL_SMTP_PORT); failing=$(v failing)
+
+  # Without e-mail logging no send would ever clear the state.
+  if [ "$(v PS_LOG_EMAILS)" != 1 ]; then
+    log "WARN e-mail logging (PS_LOG_EMAILS) is off, the shop mail check is skipped"
+  elif [ "$failing" = 1 ]; then
+    track mail fail "shop mail failing: a Mailer Error is newer than the last sent mail"
+  else
+    track mail ok "shop mail sent again"
+  fi
+
+  # SMTP (method 2) only, and once an hour: a connect every 5 minutes could look
+  # like abuse to the mail provider.
+  [ "$method" = 2 ] && [ "$(date +%M)" -lt 5 ] || return 0
+  case $server in ''|*[!A-Za-z0-9.-]*) return 0 ;; esac
+  case $port in ''|*[!0-9]*) return 0 ;; esac
+  if smtp_reachable "$server" "$port" || { sleep 15; smtp_reachable "$server" "$port"; }; then
+    track smtp ok "SMTP server $server:$port reachable"
+  else
+    track smtp fail "SMTP server $server:$port not reachable, shop mail cannot leave"
+  fi
+}
+
 # The admin folder is renamed to an unguessable name at build time from the
 # ADMIN_FOLDER secret. This repo is PUBLIC, so the name must never be committed
 # here — ask the running container for it instead. admin-api also lives in the
@@ -216,6 +270,7 @@ check_marker prune-history "$DAILY_MAX_AGE"
 check_marker catalog-apply "$DAILY_MAX_AGE"
 check_marker sitemap "$DAILY_MAX_AGE"
 check_mysql
+check_mail
 
 ADMIN_DIR=$(admin_dir)
 if [ -z "$ADMIN_DIR" ]; then

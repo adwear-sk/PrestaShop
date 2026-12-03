@@ -132,6 +132,44 @@ SQL
   [ -n "$last" ] && [ "$last" -ge 0 ] && info "last order ${last} h ago"
 fi
 
+head_ "Shop mail"
+if [ -z "$status" ]; then
+  info "not checked while MySQL does not answer"
+else
+  # Same signal as healthcheck.sh: a Mailer Error newer than the last sent mail.
+  # Shop rows win over group rows over global, as in Configuration::get().
+  # ps_mail and ps_log hold shop time (PHP), MySQL's NOW() is UTC: print the stamp, no hour math.
+  mail=$(sql <<SQL
+SELECT name, value FROM ${prefix}configuration
+WHERE name IN ('PS_MAIL_METHOD', 'PS_MAIL_SERVER', 'PS_MAIL_SMTP_PORT', 'PS_LOG_EMAILS')
+ORDER BY id_shop IS NULL, id_shop_group IS NULL;
+SELECT 'sent', COALESCE(DATE_FORMAT(MAX(date_add), '%Y-%m-%d %H:%i'), 'none') FROM ${prefix}mail;
+SELECT 'error', date_add, LEFT(REPLACE(message, '\n', ' '), 110) FROM ${prefix}log
+WHERE object_type = 'MailerMessage' ORDER BY id_log DESC LIMIT 1;
+SELECT 'failing', COALESCE((SELECT MAX(date_add) FROM ${prefix}log WHERE object_type = 'MailerMessage')
+  > COALESCE((SELECT MAX(date_add) FROM ${prefix}mail), '1970-01-01'), 0);
+SQL
+)
+  m() { printf '%s\n' "$mail" | awk -F'\t' -v k="$1" '$1 == k {print $2; exit}'; }
+  error=$(printf '%s\n' "$mail" | awk -F'\t' '$1 == "error" {print $2 "  " $3; exit}' | mask)
+  if [ "$(m PS_LOG_EMAILS)" != 1 ]; then
+    bad "e-mail logging is off, so failed sends cannot be told apart  → card 'Shop mail failing'"
+  elif [ "$(m failing)" = 1 ]; then
+    bad "last send failed: $error  → card 'Shop mail failing'"
+  else
+    ok "last mail sent $(m sent) (shop time)"
+    [ -n "$error" ] && info "last Mailer Error (since fixed): $error"
+  fi
+  server=$(m PS_MAIL_SERVER); port=$(m PS_MAIL_SMTP_PORT)
+  if [ "$(m PS_MAIL_METHOD)" != 2 ]; then
+    bad "mail method is not SMTP (PS_MAIL_METHOD=$(m PS_MAIL_METHOD))  → card 'Shop mail failing'"
+  elif [[ $server =~ ^[A-Za-z0-9.-]+$ && $port =~ ^[0-9]+$ ]] && timeout 10 bash -c "</dev/tcp/$server/$port" 2>/dev/null; then
+    ok "SMTP $server:$port reachable"
+  else
+    bad "SMTP ${server:-?}:${port:-?} not reachable  → card 'Shop mail failing'"
+  fi
+fi
+
 head_ "Crawlers (Caddy log, last 10 minutes)"
 if [ -r logs/caddy/access.log ]; then
   crawl=$(tail -n 50000 logs/caddy/access.log | awk -v since=$(($(date +%s) - 600)) '

@@ -33,6 +33,7 @@ ssh adwear /opt/adwear/diagnose.sh
 | disk ≥ 85 % | [Disk full](#disk-full) |
 | a sync/marker too old, `adwear:malfini` / `adwear:anda` has no commands | [Sync stale](#sync-stale) |
 | `sitemap` marker too old | [Sitemap missing](#sitemap-missing) |
+| last mail send failed, SMTP not reachable, mail method not SMTP | [Shop mail failing](#shop-mail-failing) |
 | `max_execution_time` not 120000, updates wait for a reboot | [After a reboot](#after-a-reboot) |
 | no recent DB dump, or data is gone | [Data loss](#data-loss) |
 | category page `/1002-vetrovky` 404 | [Pages 404](#pages-404) |
@@ -165,6 +166,46 @@ flock -n /tmp/sitemap.lock /opt/adwear/sitemap.sh
 
 **Verify:** it ends with `ok: N URLs`, `curl -sI https://www.adwear.sk/1_index_sitemap.xml` returns 200, and
 `curl -s https://www.adwear.sk/robots.txt | grep Sitemap` shows the line.
+
+## Shop mail failing
+
+Order confirmations, invoices and the new-order mail to `obchod@` go out through Websupport SMTP
+(`smtp.m1.websupport.sk:587`, upgraded to TLS automatically). Hetzner blocks outgoing ports 25 and 465, so 587 is
+the only way out. A failed send never stops the order: the customer just gets no mail, and nobody notices.
+Past case: 2026-10-07, mail was set to sendmail and then to SSL on port 587 until encryption was set to none.
+
+**Check:**
+- `diagnose.sh` → the "Shop mail" section shows the last error (or "since fixed") and whether 587 answers.
+- The full error: back office → *Advanced Parameters → Logs*, filter the message on `Mailer Error`.
+- `healthcheck.sh` logs `ALERT shop mail failing` on the first failure. PrestaShop stores each distinct error
+  message only once, so the same error a second time leaves no new log row: when in doubt, send a test mail (below).
+- A single rejected customer address (a typo) also shows as failing until the next mail goes out; the log text
+  then names that address.
+- `e-mail logging is off`: switch *Log e-mails* back on (*Advanced Parameters → E-mail*); the checks rely on it.
+  Don't press *Erase all e-mails* there either: until the next send the check reads that as a failure.
+
+**Fix, by error:**
+- `Failed to authenticate` (code 535): the `obchod@adwear.sk` password was changed in Websupport. Enter the new one
+  in the back office → *Advanced Parameters → E-mail* → SMTP password, **Save**, then send a test mail on the same
+  page (the test uses what the form shows, not what is saved).
+- `Connection could not be established` / not reachable: Websupport outage (status page or their support), or the
+  host/port were changed. The settings must be SMTP, `smtp.m1.websupport.sk`, port 587, encryption **none**
+  (PrestaShop then upgrades to TLS by itself; "SSL" means port 465, which Hetzner blocks).
+- `Expected response code 250` / limit or quota messages: the mailbox hit Websupport's sending limit or is full.
+  Clean up the mailbox or ask Websupport to raise the limit.
+
+**Verify:** the test mail from the E-mail page reaches your inbox. The test mail is not logged, so `diagnose.sh`
+and the healthcheck alert clear only with the next real shop mail (a test order, or wait for one).
+
+**Aftercare:**
+- Mails missed during the outage are not resent. On each order placed since the first error, the status history can
+  resend the current status e-mail; that is not the original confirmation with the item list, so contact customers
+  who need it. The new-order mail to `obchod@` cannot be resent; check those orders in the back office.
+- Once mail works again, delete the old `Mailer Error` rows, so the same error next time logs a fresh row and the
+  healthcheck alerts again (the Logs page can only erase everything):
+  ```
+  docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -e "DELETE FROM ps_log WHERE object_type = \"MailerMessage\""'
+  ```
 
 ## Back office 500, shop works
 
