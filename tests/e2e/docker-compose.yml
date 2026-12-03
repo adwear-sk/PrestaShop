@@ -8,6 +8,7 @@
 #   are writable (tmpfs). Runs apache2-foreground directly, not
 #   docker_run_git.sh (that one seds config/defines.inc.php). Prod mode via
 #   an auto_prepend file.
+# - runner: Playwright Test against http://e2e-app (profile "test").
 # - The network is internal: no internet, no shared DB, no shared maildev.
 #
 # Everything is gone after `down -v`.
@@ -58,7 +59,7 @@ services:
       - ${E2E_SHARED:?run through bin/e2e.sh}/img:/var/www/html/img:ro
       - ${E2E_SHARED}/upload:/var/www/html/upload:ro
       - ${E2E_SHARED}/download:/var/www/html/download:ro
-      - ./stack/prod-mode.php:/e2e/prod-mode.php:ro
+      - ./stack:/e2e:ro
       - ./stack/php.ini:/usr/local/etc/php/conf.d/zz-e2e.ini:ro
     tmpfs:
       - /var/www/html/var/cache
@@ -75,6 +76,26 @@ services:
     networks:
       e2e:
         aliases: [e2e-app]
+
+  # Playwright Test, on the same internal network (bin/e2e.sh runs it with
+  # `run --rm`; node_modules come from a separate, online `npm ci`).
+  runner:
+    image: mcr.microsoft.com/playwright:v1.48.2-jammy   # matches @playwright/test in package.json
+    profiles: [test]
+    user: "${E2E_UID:-1000}:${E2E_GID:-1000}"
+    working_dir: /e2e
+    shm_size: 1gb   # Chromium needs more than the default 64 MB /dev/shm
+    environment:
+      HOME: /tmp
+      E2E_BASE_URL: http://e2e-app
+      E2E_MAILDEV_URL: http://maildev:1080
+      E2E_DB_PASSWORD: ${E2E_DB_PASSWORD}
+      E2E_ADMIN_DIR: ${E2E_ADMIN_DIR:-}
+      E2E_EMPLOYEE_EMAIL: ${E2E_EMPLOYEE_EMAIL:-}
+      E2E_EMPLOYEE_PASSWORD: ${E2E_EMPLOYEE_PASSWORD:-}
+    volumes:
+      - ./:/e2e
+    networks: [e2e]
 
 networks:
   e2e:
