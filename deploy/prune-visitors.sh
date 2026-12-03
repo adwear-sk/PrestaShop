@@ -15,7 +15,9 @@
 # comment or a GDPR log entry -- plus their connections and sources. Before the
 # filter those were ~99.9% bots (4 customers among 3.07M guests), and they
 # carry no user agent, so there is no finer way to tell them apart. Anonymous
-# visits after the filter are left alone: they are real statistics now.
+# visits after the filter are left alone. Since 2026-12-03 statsdata is off
+# (deploy/sql/2026-12-03-statsdata-off.sql) and no new visit rows are written;
+# how long the earlier ones are kept is an open question on the board.
 #
 # Once the backlog is gone every pass is a no-op over empty id ranges, so the
 # cron can stay or be dropped. Runs after the 03:15 backup, so the nightly dump
