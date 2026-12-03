@@ -369,6 +369,9 @@ Nobody on the box has `sudo`. Root works two ways:
 - **Hetzner Cloud console** → the server → *Console* (a browser terminal, works without SSH and without network
   inside the VM). If you don't know the root password, *Rescue → Reset root password*. Login details are in Bitwarden.
 
+A leaked or lost password, key or token: [`SECRETS.md`](SECRETS.md) (where each one lives, how to rotate it, how
+to get back in when the owner's PC or logins are gone).
+
 ## Data loss
 
 Wrong data or lost data, for example a bad migration or a deleted table.

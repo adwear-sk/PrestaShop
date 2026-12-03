@@ -33,6 +33,7 @@ A push-to-deploy setup for a single PrestaShop store on a Hetzner VPS.
 | `provision.sh` | One-time VPS hardening + Docker install |
 | `diagnose.sh` | Read-only triage of the whole stack; each problem names its card in `RUNBOOK.md` (daily check, first step in any incident) |
 | `RUNBOOK.md` | Incident cards: check → fix → verify for every known failure |
+| `SECRETS.md` | Every secret and account (names only): where it lives, rotation, recovery, break-glass |
 | `backup.sh` | Nightly verified DB dump + encrypted off-site borg backup of DB, volumes and `/opt/adwear` (cron 03:15) |
 | `borgmatic/config.yaml` | What the off-site backup holds, retention 7d/4w/6m, checks |
 
@@ -82,16 +83,21 @@ Generate a dedicated key (no passphrase):
 ssh-keygen -t ed25519 -f adwear-deploy -N "" -C "github-actions"
 ```
 - **Public** key (`adwear-deploy.pub`) → paste when `provision.sh` asks.
-- **Private** key (`adwear-deploy`) → add as the `SSH_KEY` secret in **all three** repos.
+- **Private** key (`adwear-deploy`) → add as the `SSH_KEY` secret in **every repo that deploys** (§ 5).
 
 ### 5. GitHub secrets (per repo)
-In `PrestaShop`, `category-migrator`, `malfini-api` → Settings → Secrets → Actions:
+In **every** `adwear-sk` repo that deploys (`PrestaShop`, `adwear-theme` and each custom module: 15 repos on
+2026-12-03) → Settings → Secrets → Actions:
 
 | Secret | Value |
 |--------|-------|
 | `SSH_HOST` | VPS IP |
 | `SSH_USER` | `deploy` |
 | `SSH_KEY`  | the private `adwear-deploy` key |
+| `ADMIN_FOLDER` | `PrestaShop` only: the back-office folder name (never commit it) |
+
+The full list of secrets and accounts, how to rotate each and how to recover it, is in
+[`SECRETS.md`](SECRETS.md); the loop that sets a secret in every repo is under *Deploy key* there.
 
 ### 6. Copy the stack to the VPS
 ```bash
@@ -203,7 +209,8 @@ and updates the `img/` and `download/` mirrors; it keeps the newest 8 folders pl
 
 ## Disaster recovery (server or Hetzner account lost)
 
-Rebuild on a new VPS from the owner's copy (`~/adwear-backups`, see § 10). Pick the newest dated folder
+Rebuild on a new VPS from the owner's copy (`~/adwear-backups`, see § 10). The logins this needs (Hetzner,
+GitHub, Websupport) and how to get them back without the owner's PC are in [`SECRETS.md`](SECRETS.md). Pick the newest dated folder
 `<D>`. Orders placed after that copy are lost: check the payment and carrier dashboards for them.
 If only the server is lost and a Storage Box from § 10 exists, its nightly borg archive is newer: restore
 from it instead (passphrase + key export from Bitwarden, a new SSH key added on the box).
