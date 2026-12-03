@@ -9,7 +9,7 @@ function db(): mysql.Pool {
     host: 'mysql',
     user: 'root',
     password: process.env.E2E_DB_PASSWORD,
-    database: 'prestashop',
+    database: process.env.E2E_DB_NAME ?? 'prestashop',
     connectionLimit: 2,
   });
   return pool;

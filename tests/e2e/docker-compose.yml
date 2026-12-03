@@ -7,7 +7,8 @@
 # - app: the checkout under test, mounted read-only; only cache/log/tmp dirs
 #   are writable (tmpfs). Runs apache2-foreground directly, not
 #   docker_run_git.sh (that one seds config/defines.inc.php). Prod mode via
-#   an auto_prepend file.
+#   an auto_prepend file. Theme assets come from bin/e2e.sh's fresh build of
+#   the checkout's theme source, not from whatever the checkout last built.
 # - runner: Playwright Test against http://e2e-app (profile "test").
 # - The network is internal: no internet, no shared DB, no shared maildev.
 #
@@ -22,6 +23,7 @@ services:
       - /var/lib/mysql
     environment:
       MYSQL_ROOT_PASSWORD: ${E2E_DB_PASSWORD:?run through bin/e2e.sh}
+      MYSQL_DATABASE: ${E2E_DB_NAME:?run through bin/e2e.sh}   # the checkout's database_name; the dump loads into it
     volumes:
       - ${E2E_DUMP_DIR:?run through bin/e2e.sh}:/docker-entrypoint-initdb.d:ro
     healthcheck:
@@ -59,6 +61,7 @@ services:
       - ${E2E_SHARED:?run through bin/e2e.sh}/img:/var/www/html/img:ro
       - ${E2E_SHARED}/upload:/var/www/html/upload:ro
       - ${E2E_SHARED}/download:/var/www/html/download:ro
+      - ${E2E_THEME_ASSETS:?run through bin/e2e.sh}:/var/www/html/themes/adwear/assets:ro   # fresh build of the checkout's src
       - ./stack:/e2e:ro
       - ./stack/php.ini:/usr/local/etc/php/conf.d/zz-e2e.ini:ro
     tmpfs:
@@ -90,6 +93,7 @@ services:
       E2E_BASE_URL: http://e2e-app
       E2E_MAILDEV_URL: http://maildev:1080
       E2E_DB_PASSWORD: ${E2E_DB_PASSWORD}
+      E2E_DB_NAME: ${E2E_DB_NAME}
       E2E_ADMIN_DIR: ${E2E_ADMIN_DIR:-}
       E2E_EMPLOYEE_EMAIL: ${E2E_EMPLOYEE_EMAIL:-}
       E2E_EMPLOYEE_PASSWORD: ${E2E_EMPLOYEE_PASSWORD:-}

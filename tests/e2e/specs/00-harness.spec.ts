@@ -2,7 +2,8 @@ import { test, expect, boLogin } from '../lib/fixtures';
 import { mails } from '../lib/mail';
 import { one } from '../lib/db';
 
-// Proves the harness itself before the money-path specs rely on it.
+// Proves the harness itself before the money-path specs rely on it (00-: runs first,
+// while the mailbox is still empty).
 test.describe('harness', () => {
   test('fixtures were found in the e2e copy', async ({ fx }) => {
     expect(fx.simple.minimal).toBe(1);

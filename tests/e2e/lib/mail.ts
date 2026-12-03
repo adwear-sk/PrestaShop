@@ -21,17 +21,16 @@ export async function clearMails(): Promise<void> {
   if (!res.ok) throw new Error(`maildev DELETE /email/all: HTTP ${res.status}`);
 }
 
-/** Polls until a mail matches; returns it or throws with the subjects seen. */
-export async function waitForMail(match: (m: Mail) => boolean, timeoutMs = 20_000): Promise<Mail> {
+export const sentTo = (address: string) => (m: Mail) => m.to.some((t) => t.address.toLowerCase() === address.toLowerCase());
+
+/** Polls until at least `count` mails match; returns them. */
+export async function waitForMails(match: (m: Mail) => boolean, count: number, timeoutMs = 20_000): Promise<Mail[]> {
   const until = Date.now() + timeoutMs;
-  let seen: Mail[] = [];
+  let hits: Mail[] = [];
   while (Date.now() < until) {
-    seen = await mails();
-    const hit = seen.find(match);
-    if (hit) return hit;
+    hits = (await mails()).filter(match);
+    if (hits.length >= count) return hits;
     await new Promise((r) => setTimeout(r, 500));
   }
-  throw new Error(`no matching mail within ${timeoutMs} ms; got: ${seen.map((m) => m.subject).join(' | ') || 'none'}`);
+  throw new Error(`expected ${count} matching mails within ${timeoutMs} ms, got: ${hits.map((m) => m.subject).join(' | ') || 'none'}`);
 }
-
-export const sentTo = (address: string) => (m: Mail) => m.to.some((t) => t.address.toLowerCase() === address.toLowerCase());

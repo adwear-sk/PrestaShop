@@ -61,7 +61,7 @@ repos_state() {
 
 # down needs no real values, but compose refuses to parse the file without them.
 down_stack() {   # --profile test: also a runner left by a killed specs stage
-  E2E_DB_PASSWORD=- E2E_DUMP_DIR=/- E2E_CHECKOUT=/- E2E_SHARED=/- \
+  E2E_DB_PASSWORD=- E2E_DB_NAME=- E2E_DUMP_DIR=/- E2E_CHECKOUT=/- E2E_SHARED=/- E2E_THEME_ASSETS=/- \
     "${COMPOSE[@]}" --profile test down -v --remove-orphans >/dev/null 2>&1
 }
 
@@ -111,18 +111,53 @@ if [ "$(cat "$E2E_DIR/node_modules/.lock-sum" 2>/dev/null)" != "$lock_sum" ]; th
 fi
 lap; ok deps "$LAP"
 
+# --- theme: built from the checkout's source, as the theme's CI does ---------
+# Built assets in a checkout are whatever someone last built; prod gets a fresh
+# `npm ci && npm run build` on .nvmrc's Node. Built outside the checkout and
+# reused until the source changes.
+THEME="$CHECKOUT/themes/adwear"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/adwear-e2e"
+node_image="node:$(cat "$THEME/.nvmrc" 2>/dev/null | tr -d 'v \n')-bookworm-slim"
+# Tracked + untracked-not-ignored files that exist (a deleted, uncommitted file is skipped).
+theme_files() {
+  (cd "$THEME" && git ls-files -z --cached --others --exclude-standard \
+    | while IFS= read -r -d '' f; do [ -f "$f" ] && printf '%s\0' "$f"; done)
+}
+theme_sum=$(cd "$THEME" && theme_files | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+if [ "$(cat "$CACHE/theme/.src-sum" 2>/dev/null)" != "$theme_sum" ]; then
+  mkdir -p "$CACHE/theme" "$CACHE/theme-node_modules"
+  # Tracked files (templates, static assets) + the source; node_modules kept across builds.
+  find "$CACHE/theme" -mindepth 1 -maxdepth 1 ! -name node_modules -exec rm -rf {} +
+  (cd "$THEME" && theme_files | tar --null -T - -cf -) | tar -xf - -C "$CACHE/theme" \
+    || abort theme "copying the theme source failed"
+  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_update_notifier=false \
+    -v "$CACHE/theme:/theme" -v "$CACHE/theme-node_modules:/theme/node_modules" -w /theme "$node_image" \
+    sh -c 'npm ci --no-audit --no-fund && npm run build' >"$TMP/theme.log" 2>&1 \
+    || { tail -15 "$TMP/theme.log"; abort theme "theme build failed ($node_image)"; }
+  mkdir -p "$CACHE/theme/assets/cache"
+  echo "$theme_sum" > "$CACHE/theme/.src-sum"
+  lap; ok theme "$LAP built"
+else
+  lap; ok theme "$LAP unchanged since the last build"
+fi
+
 # --- stack -----------------------------------------------------------------
 mkdir -p "$TMP/initdb"
 docker exec "$SOURCE_DB" sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --quick \
-  --routines --triggers --no-tablespaces --set-gtid-purged=OFF --databases prestashop 2>/dev/null' \
+  --routines --triggers --no-tablespaces --set-gtid-purged=OFF prestashop 2>/dev/null' \
   | gzip -1 > "$TMP/initdb/01-prestashop.sql.gz" || abort dump "mysqldump from $SOURCE_DB failed"
 cp "$ROOT/tests/e2e/stack/rewrite.sql" "$TMP/initdb/02-rewrite.sql"
 chmod -R a+rX "$TMP/initdb"
 lap; ok dump "$LAP $(du -h "$TMP/initdb/01-prestashop.sql.gz" | cut -f1)"
 
-# The copy must accept the credentials the checkout's parameters.php uses.
-E2E_DB_PASSWORD=$(sed -n "s/^ *'database_password' => '\(.*\)',$/\1/p" "$CHECKOUT/app/config/parameters.php")
-export E2E_DB_PASSWORD E2E_DUMP_DIR="$TMP/initdb" E2E_CHECKOUT="$CHECKOUT" E2E_SHARED="$SHARED"
+# The copy must accept the credentials and DB name the checkout's parameters.php
+# uses (a worktree may point at its own copy DB, e.g. prestashop_wt1).
+param() { sed -n "s/^ *'database_$1' => '\(.*\)',$/\1/p" "$CHECKOUT/app/config/parameters.php"; }
+E2E_DB_PASSWORD=$(param password)
+E2E_DB_NAME=$(param name)
+[ -n "$E2E_DB_NAME" ] || abort stack "no database_name in parameters.php"
+export E2E_DB_PASSWORD E2E_DB_NAME E2E_DUMP_DIR="$TMP/initdb" E2E_CHECKOUT="$CHECKOUT" E2E_SHARED="$SHARED" \
+  E2E_THEME_ASSETS="$CACHE/theme/assets"
 down_stack   # leftovers of a killed or kept run
 "${COMPOSE[@]}" up -d --wait --quiet-pull >"$TMP/up.log" 2>&1 \
   || { tail -5 "$TMP/up.log"; abort stack "docker compose up failed"; }
@@ -131,6 +166,39 @@ lap; ok stack "$LAP"
 "${COMPOSE[@]}" exec -T -u www-data app php bin/console cache:warmup --no-optional-warmers >"$TMP/warm.log" 2>&1 \
   || { tail -5 "$TMP/warm.log"; abort warmup "cache:warmup failed"; }
 lap; ok warmup "$LAP"
+
+# --- what a deploy would do: pending deploy/sql migrations, then module upgrades
+# (as deploy/migrate.sh + the post-deploy `prestashop:module upgrade` runs), so
+# the copy matches prod after this push, not the shared DB as it is.
+# shellcheck disable=SC2016  # $MYSQL_ROOT_PASSWORD expands inside the container
+db_copy() {
+  "${COMPOSE[@]}" exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --default-character-set=utf8mb4 "$@" "$MYSQL_DATABASE"' sh "$@"
+}
+echo "CREATE TABLE IF NOT EXISTS adwear_migration (name VARCHAR(191) PRIMARY KEY, applied_at DATETIME NOT NULL)" | db_copy \
+  || abort migrate "adwear_migration table"
+applied=$(echo "SELECT name FROM adwear_migration" | db_copy -N) || abort migrate "reading adwear_migration"
+migrated=()
+# Files the source DB already recorded are skipped: some early ones are not re-runnable
+# (2026-10-09-company-fields.sql ADDs a column). Byte order, like a C-locale shell.
+mapfile -t sql_files < <(printf '%s\n' "$CHECKOUT"/deploy/sql/*.sql | LC_ALL=C sort)
+for f in "${sql_files[@]}"; do
+  [ -e "$f" ] || continue
+  name=$(basename "$f")
+  grep -qxF "$name" <<<"$applied" && continue
+  { cat "$f"; echo; echo "INSERT INTO adwear_migration (name, applied_at) VALUES ('$name', NOW());"; } | db_copy >"$TMP/migrate.log" 2>&1 \
+    || { tail -3 "$TMP/migrate.log"; abort migrate "$name failed"; }
+  migrated+=("$name")
+done
+pending=$("${COMPOSE[@]}" exec -T -u www-data app php /e2e/pending-upgrades.php 2>"$TMP/upgrades.log") \
+  || { tail -3 "$TMP/upgrades.log"; "${COMPOSE[@]}" exec -T app tail -3 var/logs/php.log; abort migrate "listing module upgrades failed"; }
+upgrades=$(sed -n 's/^upgrade //p' <<<"$pending")
+missing=$(sed -n 's/^missing //p' <<<"$pending")
+[ -z "$missing" ] || fail migrate "custom modules not installed (prod needs a manual install): ${missing//$'\n'/ }"
+for m in $upgrades; do
+  "${COMPOSE[@]}" exec -T -u www-data app php bin/console prestashop:module upgrade "$m" >"$TMP/upgrade.log" 2>&1 \
+    || { tail -3 "$TMP/upgrade.log"; "${COMPOSE[@]}" exec -T app tail -3 var/logs/php.log; abort migrate "module upgrade $m failed"; }
+done
+lap; ok migrate "$LAP ${#migrated[@]} sql, upgraded: ${upgrades//$'\n'/ }"
 
 # --- stage 0: smoke --------------------------------------------------------
 admin=''

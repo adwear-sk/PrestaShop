@@ -18,6 +18,9 @@ export type Fixtures = {
   step: Buyable;
   facetCategory: { idCategory: number; linkRewrite: string; products: number };
   maxOrderId: number; // orders above this id were placed by this run
+  carriers: { courier: number; pickup: number }; // id_carrier of Kuriér / Osobný odber
+  states: { wire: number; cod: number; quote: number; paid: number }; // order states each payment should reach
+  merchantEmails: string[]; // ps_emailalerts' new-order recipients (MA_MERCHANT_ORDER_EMAILS)
 };
 
 const adminDir = process.env.E2E_ADMIN_DIR ?? '';

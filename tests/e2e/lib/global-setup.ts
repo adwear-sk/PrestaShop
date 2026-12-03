@@ -32,6 +32,16 @@ async function buyable(kind: string, where: string): Promise<Buyable> {
   return Object.fromEntries(Object.entries(found[0]).map(([k, v]) => [k, typeof v === 'bigint' ? Number(v) : v])) as Buyable;
 }
 
+async function carrier(name: string): Promise<number> {
+  return Number((await one<{ id: number }>(
+    'SELECT id_carrier AS id FROM ps_carrier WHERE name = ? AND active = 1 AND deleted = 0', [name])).id);
+}
+
+async function configInt(name: string): Promise<number> {
+  return Number((await one<{ value: string }>(
+    'SELECT value FROM ps_configuration WHERE name = ? AND id_shop IS NULL LIMIT 1', [name])).value);
+}
+
 export default async function globalSetup(): Promise<void> {
   const fixtures: Fixtures = {
     simple: await buyable('simple',
@@ -51,6 +61,16 @@ export default async function globalSetup(): Promise<void> {
       WHERE c.active = 1 AND c.level_depth = 2
       GROUP BY c.id_category, cl.link_rewrite ORDER BY products DESC LIMIT 1`),
     maxOrderId: Number((await one<{ m: number }>('SELECT IFNULL(MAX(id_order), 0) AS m FROM ps_orders')).m),
+    carriers: { courier: await carrier('Kuriér'), pickup: await carrier('Osobný odber') },
+    states: {
+      wire: await configInt('PS_OS_BANKWIRE'),
+      cod: await configInt('PS_OS_COD_VALIDATION'),
+      quote: await configInt('ADWEAR_QUOTE_OS'),
+      paid: await configInt('PS_OS_PAYMENT'),
+    },
+    merchantEmails: (await one<{ value: string }>(
+      "SELECT value FROM ps_configuration WHERE name = 'MA_MERCHANT_ORDER_EMAILS' AND id_shop IS NULL LIMIT 1"))
+      .value.split(/[\s,;]+/).filter(Boolean),
   };
   await closeDb();
   await clearMails();
