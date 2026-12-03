@@ -67,7 +67,7 @@ Provisioning done. Next steps (as the deploy user):
   2. Copy deploy/.env.prod.example -> $APP_DIR/.env, chmod 600 it, fill it in
   3. Log in to GHCR once so the VPS can pull the private image:
        echo <GHCR_READ_PAT> | docker login ghcr.io -u <github-user> --password-stdin
-  4. Point DNS: A record  www.adwear.sk -> this server's IP  (and adwear.sk)
+  4. Point DNS: A records adwear.sk, www, * -> this server's IP  (README §3)
   5. Follow "First install" in deploy/README.md
 ============================================================
 EOF

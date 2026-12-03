@@ -51,11 +51,27 @@ ssh root@<vps-ip> 'bash /root/provision.sh'
 It will ask you to paste the **deploy public key** — see step 4 first to generate it.
 
 ### 3. DNS
-Point both records at the VPS IP:
-```
-A   www.adwear.sk   <vps-ip>
-A   adwear.sk       <vps-ip>
-```
+The domain and its DNS live at Websupport (registrar and nameservers `ns1–3.websupport.sk`), in the account of the
+domain holder. Registered until **2027-10-19**, DNSSEC on (Websupport signs, nothing to do when records change).
+The same account holds the mailboxes, so its login needs 2FA: whoever gets in can move the shop and read all mail.
+
+For a new server, change the three VPS records (`adwear.sk`, `www`, `*`) to the new IP. Leave the rest alone:
+
+| Name | Type | Value | What it does (what breaks without it) |
+|------|------|-------|---------------------------------------|
+| `adwear.sk` | A | VPS IP | Caddy redirects to www (bare-domain links) |
+| `www` | A | VPS IP | the shop |
+| `*` | A | VPS IP | any other name reaches the VPS, which has no certificate for it (nothing uses it) |
+| `mail`, `webmail` | A | `45.13.137.5` | Websupport webmail, and possibly the server name in mail apps |
+| `adwear.sk` | MX | `10 mailin1`, `100 mailin2` (`45.13.137.7`, `.8`) | incoming mail for `obchod@` and every mailbox |
+| `autodiscover` | CNAME | `web.prod.bts.websupport.sk` | mail apps find their settings by themselves |
+| `adwear.sk` | TXT | `v=spf1 include:_spf.m1.websupport.sk ~all` | SPF: only Websupport sends for adwear.sk (shop mail lands in spam) |
+| `mail._domainkey` | TXT | Websupport DKIM key | DKIM signature on every sent mail (more spam, DMARC rests on SPF alone) |
+| `_dmarc` | TXT | `v=DMARC1; p=none; … rua=…postmarkapp.com` | weekly DMARC report from Postmark |
+| `adwear.sk` | TXT | `google-site-verification=…` | Search Console ownership |
+
+Websupport fetches its own Let's Encrypt certificate for `*.adwear.sk` (webmail). Any future CAA record must keep
+`letsencrypt.org` allowed for that, and for Caddy's certificate on www.
 
 ### 4. Deploy SSH key (CI → VPS)
 Generate a dedicated key (no passphrase):
