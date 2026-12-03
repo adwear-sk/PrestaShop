@@ -38,5 +38,5 @@ Persistent data that every future prod must have belongs in `adwear-deploy-sql` 
    ```
    Multi-step: write `<scratchpad>/run-prod.sh` (one `ssh` per step, stdin `< /dev/null` — `docker compose exec -T`
    inside a heredoc swallows the rest of the script) and give `! bash <abs-path>/run-prod.sh`.
-5. **After it runs**: clear what the change touches (`Tools::clearSmartyCache()`, `rm -rf var/cache/prod/*` +
-   `cache:clear --env=prod`), verify read-only (curl the page / `SELECT`), then discard the script.
+5. **After it runs**: clear what the change touches (`Tools::clearSmartyCache()`; for container/config changes
+   `cache:clear --env=prod`, never a bare `rm -rf var/cache/*` under traffic), verify read-only (curl the page / `SELECT`), then discard the script.

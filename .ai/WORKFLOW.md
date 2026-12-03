@@ -130,11 +130,14 @@ reviews go through [`adwear-retro`](skills/adwear-retro/SKILL.md).
   [`tests/e2e/README.md`](../tests/e2e/README.md)). Red (exit 1 or 2) = no push commands until it is fixed and
   green. A run with `E2E_ALLOW_STRAY=1` never counts. One run at a time on the machine: "another bin/e2e.sh run
   is active" means wait and re-run, not red.
-- main `production` first if a module needs new compose mounts or migrations; then modules **one at a time**
-  (each deploy restarts `app`); then theme.
+- main `production` first if a module needs new compose mounts or migrations; then modules and theme.
+  Every deploy ends in `/opt/adwear/release.sh` (image, `module <name>`, `theme`), which takes one shared lock,
+  so pushes queue on the box instead of killing each other's restart. Push up to ~5 repos at once (their rsync
+  lands outside the lock).
 - A bad main deploy: `/opt/adwear/release.sh rollback` on the VPS (app image only; migrations stay).
-- After a module deploy that changes CSS: clear CCC bundles; after a version bump: run
-  `prestashop:module upgrade <name> --env=prod` **after** the deploy finishes.
+- Module deploys run `release.sh module <name>`: cache clear, the pending `upgrade/` scripts, CCC/Smarty clear
+  and a front + BO check. A red run: re-run it over SSH (`deploy/RUNBOOK.md` § Bad deploy). A repo whose
+  `deploy.yml` predates it (no "release.sh module" step) still needs the manual upgrade + CCC clear.
 - Claude cannot push to prod over SSH writes / dispatch workflows / set secrets — hand the user `! …`
   commands (< 110 chars each, or a scratchpad script for multi-step work) and watch with `gh run watch`.
 

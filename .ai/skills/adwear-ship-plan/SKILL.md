@@ -36,16 +36,18 @@ Read each unpushed diff (`git -C <repo> show --stat <sha>`) and flag:
 | `deploy/docker-compose.yml` | **not** synced by CI — user edits the VPS copy by hand, then the main deploy (or a re-release, §5) applies it |
 | `Caddyfile`, `caddy/` | **not** synced, and `release.sh` never touches caddy — edit in place, then `docker compose up -d --no-deps --no-build caddy` (`deploy/README.md`) |
 | `deploy/release.sh`, `migrate.sh`, host scripts, `crontab` | synced by the main deploy before `release.sh` runs — no extra step |
-| module `$this->version` bump / new `upgrade/` file | `prestashop:module upgrade <name> --env=prod` **after** that module's deploy |
-| module CSS/JS changed | clear CCC bundles: `Media::clearCache()` + `Tools::clearSmartyCache()` (workflow does it if pushed recently — verify) |
+| module `$this->version` bump / new `upgrade/` file | none if the repo's `deploy.yml` runs `release.sh module <name>` (it upgrades); else `prestashop:module upgrade <name> --env=prod` **after** that module's deploy |
+| module CSS/JS changed | none with `release.sh module` (it clears CCC + Smarty); else `Media::clearCache()` + `Tools::clearSmartyCache()` |
 | brand-new module repo | full rollout via `adwear-module-release` (secrets, mount dir, compose, install) |
-| theme `translations/*.xlf` | `rm -rf var/cache/prod/translations` |
+| theme `translations/*.xlf` | none: the theme deploy runs `release.sh theme` (drops the translation catalogue) |
 | hooks / module positions | check the migration or BO step is included |
 
 ## 3. Order
 
 1. Main repo `production` (compose/infra/migrations other repos depend on) — wait for the run to finish.
-2. Modules, **one at a time** (each restarts `app`; parallel runs die with exit 143). Wait for each.
+2. Modules, **up to ~5 at once**. Repos whose `deploy.yml` ends in `release.sh module` queue on the box's shared
+   lock. Their rsync still lands outside the lock, and a big batch can wait past the lock timeout, so push the next
+   batch when these are green. A repo without that step still deploys **alone** (parallel restarts die with exit 143).
 3. Theme last (its CCC bundles pick up module CSS changes).
 4. Post-deploy steps from §2, then read-only verification (curl key pages, grep the live CCC css for a new class).
 
@@ -83,4 +85,6 @@ All run as `deploy` (never root — the crontab would install for root) via
   (product/category 404s), robots.txt, translations, mails and the cache clear.
 - A rollback reverts the app image only — applied `deploy/sql` migrations, the crontab and host scripts stay at the
   newer version. If a migration is the problem, ship a new forward migration.
-- Module/theme deploys don't go through `release.sh`; roll those back by pushing a revert commit to their `main`.
+- Module/theme deploys end in `release.sh module <name>` / `release.sh theme` (logged in `logs/module-releases.log`,
+  not a rollback target); roll those back by pushing a revert commit to their `main`. All deploys share one lock,
+  so several pushes at once queue on the box; `release.sh module` needs a main deploy from 2026-12-03 or later.

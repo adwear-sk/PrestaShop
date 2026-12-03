@@ -12,7 +12,9 @@ produces: Committed version bump + upgrade script in the module repo, and an ord
 # Module release
 
 Module repos live at `modules/<name>` (own git repo, branch `main`, remote `adwear-sk/<kebab>`).
-Pushing `main` deploys it (rsync + `app` restart). **Deploys never run `upgrade/` scripts** — that's a manual step.
+Pushing `main` deploys it: rsync, then `/opt/adwear/release.sh module <name>` (restart `app`, cache clear, the
+pending `upgrade/` scripts, CCC/Smarty clear, front + BO check). A repo whose `deploy.yml` predates that step runs
+no `upgrade/` scripts on deploy; there it's a manual step.
 
 ## Update of an existing module
 
@@ -27,9 +29,10 @@ Pushing `main` deploys it (rsync + `app` restart). **Deploys never run `upgrade/
 4. BO settings chosen locally don't travel — note any that need copying (scratchpad SQL via `adwear-prod-oneoff`).
 5. Commit in the module repo. Don't push. Report: version, upgrade needed on prod: yes/no.
 
-**After the user pushes** (prod): check `SELECT version FROM ps_module WHERE name='<name>'`, then run
-`prestashop:module upgrade <name> --env=prod` **after** the deploy finishes (before, it no-ops and claims success);
-clear CCC bundles if CSS changed.
+**After the user pushes** (prod): the workflow's last step, `/opt/adwear/release.sh module <name>`, runs the upgrade
+after the files land, clears CCC/Smarty and checks front + BO. Watch the run, then check
+`SELECT version FROM ps_module WHERE name='<name>'`. A red run: re-run that command over SSH. A repo whose
+`deploy.yml` lacks that step: run `prestashop:module upgrade <name> --env=prod` **after** the deploy finishes.
 
 ## Brand-new module — first rollout
 
@@ -49,5 +52,6 @@ starred ones — permission classifier blocks secrets, prod SSH writes and workf
 5. ★ Push the module `main`; wait for its deploy.
 6. CMS pages the module links to must exist first. Then install:
    `docker compose exec -T -u www-data app php bin/console prestashop:module install <name> --env=prod`,
-   then `rm -rf var/cache/*`, `cache:clear --env=prod`, `docker compose restart app`.
+   then `/opt/adwear/release.sh module <name>` (restart, race-free cache clear, checks). A bare
+   `rm -rf var/cache/*` fails under traffic. The new repo's `deploy.yml` copies a sibling's `release.sh module` step.
 7. Verify read-only and record the rollout in memory (module, date, anything left unset on prod).
