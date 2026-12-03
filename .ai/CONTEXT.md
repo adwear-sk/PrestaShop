@@ -64,6 +64,7 @@ Breaking changes are only allowed in major versions. See [ADR 0017](https://gith
 | Integration | PHPUnit | `tests/Integration/` |
 | Behavior | Behat | `tests/Integration/Behaviour/` |
 | UI | Playwright | `tests/UI/` |
+| Adwear money-path gate | Playwright Test | `tests/e2e/` (`bin/e2e.sh`, see its README) |
 
 ## Skills
 

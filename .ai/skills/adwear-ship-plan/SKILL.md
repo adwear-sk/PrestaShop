@@ -20,9 +20,11 @@ module/theme `main` → rsync + `app` restart (the pinned image stays). This ski
 Prints only repos with unpushed commits or a dirty tree. Uncommitted changes are **not shippable** — call them out.
 Worktree branches (`wt/<name>`) must be merged into `production` / `main` before they ship; list them separately.
 
-**Smoke gate:** run `bin/smoke.sh http://localhost:8001` (main checkout, every repo at what will ship). It checks
-home, a category, a product, the cart and the BO login for their content, read-only. Red → the plan is `Blocked`
-with the failing lines, and no push commands are handed out.
+**Smoke + e2e gate:** run `bin/smoke.sh http://localhost:8001` (main checkout, every repo at what will ship). It
+checks home, a category, a product, the cart and the BO login for their content, read-only. Then run `bin/e2e.sh`
+(Bash `timeout: 600000`; ~2½ min warm, ~4 min after a theme change): the money-path suite on a sealed-off copy
+(`tests/e2e/README.md`). Red in either (e2e exit 1 or 2) → the plan is `Blocked` with the failing lines (`FAIL …`
+and the spec names), and no push commands are handed out.
 
 ## 2. Classify what each queued commit needs on prod
 
@@ -51,6 +53,7 @@ Read each unpushed diff (`git -C <repo> show --stat <sha>`) and flag:
 
 ```
 Smoke:    OK (bin/smoke.sh http://localhost:8001) | FAILED: <failing lines>
+E2E:      OK (bin/e2e.sh, <n> passed, <secs>) | FAILED: <FAIL stages / failing specs>
 Queued:   <repo>: <n> commits — <one-line themes>
 Blocked:  <repo>: uncommitted / unmerged wt branch / untested migration
 Plan:

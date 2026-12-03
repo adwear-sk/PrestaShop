@@ -11,7 +11,8 @@
 # prod. Stage 0 is bin/smoke.sh against the copy, then the Playwright specs in
 # tests/e2e/specs (args after -- go to `playwright test`, e.g. -- -g checkout).
 #
-# Exit 0 = green, 1 = a stage failed, 2 = usage or the stack did not start.
+# Exit 0 = green, 1 = smoke/specs/tripwire red, 2 = run aborted (usage, preflight,
+# deps, theme, dump, stack, migrate, warmup). Both 1 and 2 are red.
 # Report: tests/e2e/playwright-report + test-results (local only, owner-readable:
 # failure traces/screenshots show the admin folder and the clone's customer data).
 # E2E_KEEP=1 leaves the stack running for debugging (remove it with

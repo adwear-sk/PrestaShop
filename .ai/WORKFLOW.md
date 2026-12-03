@@ -124,8 +124,12 @@ reviews go through [`adwear-retro`](skills/adwear-retro/SKILL.md).
 ### 8. Ship (only on explicit request)
 
 `adwear-ship-plan` gives the order and paste-ready commands. Rules of thumb:
-- **Smoke gate:** before handing out push commands, main runs `bin/smoke.sh http://localhost:8001` on the
-  integrated stack (every repo at what will ship). Red = no push commands until it is fixed and green.
+- **Smoke + e2e gate:** before handing out push commands, main runs `bin/smoke.sh http://localhost:8001` on the
+  integrated stack (every repo at what will ship) and then `bin/e2e.sh` (full money-path suite on a throwaway,
+  sealed-off copy of that checkout, ~2½ min warm, ~4 min after a theme change;
+  [`tests/e2e/README.md`](../tests/e2e/README.md)). Red (exit 1 or 2) = no push commands until it is fixed and
+  green. A run with `E2E_ALLOW_STRAY=1` never counts. One run at a time on the machine: "another bin/e2e.sh run
+  is active" means wait and re-run, not red.
 - main `production` first if a module needs new compose mounts or migrations; then modules **one at a time**
   (each deploy restarts `app`); then theme.
 - A bad main deploy: `/opt/adwear/release.sh rollback` on the VPS (app image only; migrations stay).

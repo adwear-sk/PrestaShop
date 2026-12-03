@@ -87,7 +87,11 @@ refer to a finding by file:line and the secret's *kind*.
 - All steps done → **rebase first**: in each repo you committed in, `git rebase <main tip>` (main's current
   `production`/`main` branch in the main checkout) so main can fast-forward and the shas you record stay valid;
   re-run the checks if the rebase touched your files, update `commit` on the steps. Run `bin/smoke.sh
-  http://<a>.localhost:80N1` on your stack — it must be green. Then the item `note` gets
+  http://<a>.localhost:80N1` on your stack — it must be green. Unless the change is BO-only, import/cron-only or
+  docs, also run `bin/e2e.sh` (Bash `timeout: 600000`; one run at a time on the machine, "another run is active"
+  = wait) and put the result in the note. Every spec must be green, except a red that also fails on main's tip
+  (`bin/e2e.sh ~/AdwearPresta -- -g '<spec title>'`): name it with the board item that fixes it. New money-path
+  behaviour gets a spec. Then the item `note` gets
   `READY TO INTEGRATE (wt/<a>)`; main merges and sets the item done.
 - `version_mismatch` → re-read the doc, merge your change into what it holds now, retry. Never write blind.
 - **Timestamps** (`updatedAt`, `claimedAt`, progress entries) come from `date -u +%Y-%m-%dT%H:%M:%SZ` — never

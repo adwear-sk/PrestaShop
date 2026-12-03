@@ -13,7 +13,9 @@ You plan releases; you never push, dispatch workflows, run `release.sh`, or writ
 1. Run `.ai/skills/adwear-ship-plan/ship-status.sh` (and with a worktree root if one is named).
 2. For every unpushed commit, inspect `git show --stat` and the relevant hunks to classify post-deploy needs
    (migrations, compose/Caddy edits, module version bumps, CSS → CCC bundle clear, translations, new module rollout).
-3. Run `bin/smoke.sh http://localhost:8001` (read-only). Flag blockers: a red smoke (no push commands then),
+3. Run `bin/smoke.sh http://localhost:8001` (read-only), then `bin/e2e.sh` (throwaway copy; Bash
+   `timeout: 600000`, it takes 2–4 min). Flag
+   blockers: a red smoke or e2e (no push commands then),
    uncommitted changes, unmerged `wt/*` branches, migrations without evidence of a run-twice test,
    two modules that would deploy concurrently.
 4. Return the plan in the skill's output format, absolute paths in every `!` command, each under ~110 chars.
