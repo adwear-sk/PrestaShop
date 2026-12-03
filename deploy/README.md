@@ -69,9 +69,12 @@ For a new server, change the three VPS records (`adwear.sk`, `www`, `*`) to the 
 | `mail._domainkey` | TXT | Websupport DKIM key | DKIM signature on every sent mail (more spam, DMARC rests on SPF alone) |
 | `_dmarc` | TXT | `v=DMARC1; p=none; … rua=…postmarkapp.com` | weekly DMARC report from Postmark |
 | `adwear.sk` | TXT | `google-site-verification=…` | Search Console ownership |
+| `adwear.sk` | CAA | `0 issue "letsencrypt.org"`, `0 issue "sectigo.com"`, `0 iodef "mailto:obchod@adwear.sk"` | only these may issue certificates for adwear.sk and every subdomain; refused requests are reported to obchod@ |
 
-Websupport fetches its own Let's Encrypt certificate for `*.adwear.sk` (webmail). Any future CAA record must keep
-`letsencrypt.org` allowed for that, and for Caddy's certificate on www.
+The CAA records (added 2026-12-03) allow Let's Encrypt (Caddy's certificate on www, and Websupport's own
+`*.adwear.sk` certificate for webmail) and Sectigo (ZeroSSL, Caddy's fallback). There is deliberately no `issuewild`
+record: the `issue` lines then cover the webmail wildcard too. Moving to another certificate authority means adding
+it here first, or its certificate request is refused.
 
 ### 4. Deploy SSH key (CI → VPS)
 Generate a dedicated key (no passphrase):
