@@ -8,20 +8,142 @@
 #                           (a second rollback returns to where you started; for an
 #                           older image pass it explicitly: `release.sh list`)
 #   release.sh list         show the release history (newest last)
+#   release.sh module <name> [lock-file]
+#                           post-steps of a module deploy, after its files were
+#                           rsynced: restart app, clear caches, run the module's
+#                           pending upgrade, clear Smarty/CCC, probe front + BO
+#                           login; holds lock-file (a cron's flock) throughout
+#   release.sh theme        post-steps of a theme deploy: translations, Smarty, CCC
 #
 # The image is pinned in .env as APP_IMAGE, so a later `docker compose up` keeps it.
-# logs/releases.log records each release; the current and previous images stay on
-# disk so a rollback needs no registry pull. Older ones are removed.
+# logs/releases.log records each image release; the current and previous images stay
+# on disk so a rollback needs no registry pull. Older ones are removed. Module and
+# theme deploys go to logs/module-releases.log (releases.log feeds rollback).
+#
+# ADWEAR_ROOT, ADWEAR_APP (compose service), ADWEAR_ENV and DOMAIN default to the
+# VPS; override them (plus COMPOSE_FILE) to rehearse `module`/`theme` locally.
 set -eu
-cd /opt/adwear
+cd "${ADWEAR_ROOT:-/opt/adwear}"
+APP=${ADWEAR_APP:-app}
+SF_ENV=${ADWEAR_ENV:-prod}
+DOMAIN=${DOMAIN:-https://www.adwear.sk}
 
 LOG=logs/releases.log
+MODULE_LOG=logs/module-releases.log
 # As root, `crontab` below would install the schedule for root and every cron would run twice.
 [ "$(id -u)" != 0 ] || { echo "release.sh: run it as the deploy user, not root" >&2; exit 1; }
 mkdir -p logs
-# One release at a time: CI's concurrency group does not cover a manual rollback.
+# One release at a time across the main deploy, module and theme deploys and a manual
+# rollback: each CI concurrency group covers only its own repo, and module deploys
+# restarting app at the same time killed each other (2026-10-16/18). Wait, don't fail.
 exec 9>logs/release.lock
-flock -n 9 || { echo "release.sh: another release is running" >&2; exit 1; }
+if ! flock -n 9; then
+  echo "release.sh: another release is running, waiting (up to 15 min)"
+  flock -w 900 9 || { echo "release.sh: gave up waiting for logs/release.lock" >&2; exit 1; }
+fi
+
+app() { docker compose exec -T -u www-data "$APP" "$@"; }
+
+# Clears every kernel cache (front, admin, admin-api, webservice, class index) and
+# warms the admin one. Live requests keep writing var/cache/<env> during the clear,
+# so a plain `rm -rf var/cache/*` failed with "Directory not empty" (red module
+# deploys 2026-11-20 and 2026-12-03, upgrades skipped). Moving each entry aside is
+# atomic: new requests start a fresh dir and nothing writes into the moved one,
+# which is then deleted. Leftovers of an interrupted run are swept too; failing to
+# delete them is not fatal. cache:clear runs via CLI with unlimited memory so the
+# first web hit doesn't cold-build the heavy admin cache under PHP's memory_limit.
+clear_caches() {
+  app sh -c 'set -e; stamp=$(date +%s)-$$
+    for d in var/cache/*; do
+      case $d in *.old-*) continue ;; esac
+      if [ -e "$d" ]; then mv "$d" "$d.old-$stamp"; fi
+    done
+    rm -rf var/cache/*.old-* || echo "WARNING: moved-aside cache not fully deleted (swept next time)"'
+  app php -d memory_limit=-1 bin/console cache:clear --env="$SF_ENV"
+}
+
+# Smarty and the theme's combined CCC bundles: PrestaShop rebuilds those only when
+# the file list changes, so changed module/theme CSS would keep the old bundle.
+clear_front_caches() {
+  app php -r "require '/var/www/html/config/config.inc.php'; Tools::clearSmartyCache(); Media::clearCache();"
+}
+
+# The admin folder has an unguessable name (ADMIN_FOLDER secret, never in this
+# public repo); ask the container for the one whose index.php defines it.
+admin_dir() {
+  docker compose exec -T "$APP" sh -c '
+    for d in /var/www/html/admin*/; do
+      if grep -q _PS_ADMIN_DIR_ "$d/index.php" 2>/dev/null; then basename "$d"; exit 0; fi
+    done; exit 1' | tr -d '\r\n'
+}
+
+# Front and BO login must answer 200: the BO boots its own kernel and container, so
+# it can 500 while the front is fine. Retried while the restarted workers warm up.
+probe() {
+  bo=$(admin_dir)
+  [ -n "$bo" ] || { echo "probe: admin folder not found" >&2; return 1; }
+  for what in front bo; do
+    # Never print the admin folder name (or the URL holding it): it would land in
+    # the public CI log.
+    if [ "$what" = bo ]; then path="$bo/login" label="BO login"; else path="" label="front page"; fi
+    tries=0
+    until [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$DOMAIN/$path")" = 200 ]; do
+      tries=$((tries + 1))
+      [ "$tries" -lt 6 ] || { echo "probe: $label is not 200" >&2; return 1; }
+      sleep 5
+    done
+  done
+  echo "probe: front page and BO login answer 200"
+}
+
+case "${1:-}" in
+  module)
+    name=${2:-}
+    case $name in ''|*[!a-z0-9_]*) echo "usage: release.sh module <name> [lock-file]" >&2; exit 2 ;; esac
+    app test -d "modules/$name" || { echo "module: modules/$name not found in the app container" >&2; exit 1; }
+    # A lock-file (a cron's flock, e.g. /tmp/malfini-prices.lock) is held for the
+    # whole run: the restart below would kill that cron mid-run, and the upgrade
+    # must not overlap it. The crons use flock -n, so they skip while we hold it.
+    if [ -n "${3:-}" ]; then
+      exec 8>"$3"
+      flock -w 600 8 || { echo "module: $3 is held (its cron is running); re-run the deploy later" >&2; exit 1; }
+    fi
+    # Drops Apache workers pinned to an old compiled container.
+    docker compose restart "$APP"
+    clear_caches
+    # Runs pending upgrade/upgrade-*.php scripts (a no-op when current); copying the
+    # files never does. A module not installed yet (first rollout) is skipped.
+    # Exit 3 = not installed; anything else (MySQL down, fatal) fails the deploy.
+    installed=0
+    app php -r "require '/var/www/html/config/config.inc.php'; exit(Module::isInstalled('$name') ? 0 : 3);" || installed=$?
+    case $installed in
+      0)
+        app php -d memory_limit=-1 bin/console prestashop:module upgrade "$name" --env="$SF_ENV"
+        # An upgrade can register hooks, tabs or services: rebuild on top of it.
+        clear_caches
+        ;;
+      3) echo "module: $name is not installed, upgrade skipped" ;;
+      *) echo "module: could not ask PrestaShop whether $name is installed" >&2; exit 1 ;;
+    esac
+    clear_front_caches
+    probe
+    echo "$(date -u +%FT%TZ) module $name" >> "$MODULE_LOG"
+    echo "released: module $name"
+    exit 0
+    ;;
+  theme)
+    # Prod never rebuilds the front translation catalogue on its own, so changed
+    # translations/*.xlf would stay invisible. Moved aside first, as in clear_caches.
+    # Templates need no Symfony cache:clear.
+    app sh -c 'set -e; d=var/cache/$1/translations
+      if [ -e "$d" ]; then mv "$d" "$d.old-$$"; rm -rf "$d.old-$$" || true; fi' sh "$SF_ENV"
+    clear_front_caches
+    probe
+    echo "$(date -u +%FT%TZ) theme" >> "$MODULE_LOG"
+    echo "released: theme"
+    exit 0
+    ;;
+esac
 
 running_image() {
   docker inspect --format '{{.Config.Image}}' "$(docker compose ps -a -q app)" 2>/dev/null || true
@@ -48,7 +170,7 @@ case "${1:-}" in
     echo "rollback: $current -> $image"
     ;;
   ""|-*)
-    echo "usage: release.sh <image> | rollback | list" >&2
+    echo "usage: release.sh <image> | rollback | list | module <name> [lock-file] | theme" >&2
     exit 2
     ;;
   *)
@@ -152,8 +274,7 @@ docker compose exec -T -u www-data app cp -a /usr/local/share/adwear-mail-themes
 # PrestaShop's web kernels run in prod; clear ALL kernel caches and
 # warm the (heavy) prod admin cache via CLI with unlimited memory so
 # the first web hit doesn't cold-build under PHP's memory_limit.
-docker compose exec -T -u www-data app sh -c "rm -rf var/cache/*"
-docker compose exec -T -u www-data app php -d memory_limit=-1 bin/console cache:clear --env=prod
+clear_caches
 # Module templates (modules/*/mails/sk) live in the ephemeral
 # container layer, so a recreate wipes them and those mails fall back
 # to English. --overwrite regenerates everything so layout changes

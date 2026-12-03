@@ -102,6 +102,10 @@ jobs:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
+          # release.sh may first wait up to 15 min for a module deploy's lock, then
+          # runs ~5 min; the 10 min default would cut it off between the container
+          # recreate and the .htaccess/crontab steps.
+          command_timeout: 40m
           # release.sh pins this exact image (not :latest) in .env, keeps the previous
           # one for `release.sh rollback`, and runs the post-steps every new app
           # container needs (translations, migrations, mails, cache, .htaccess, robots, cron).

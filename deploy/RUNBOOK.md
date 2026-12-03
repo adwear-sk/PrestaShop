@@ -127,12 +127,12 @@ container was compiled while the database was down, **without any module**.
 
 **Fix: "no commands" (container compiled without modules).** Check `diagnose.sh` first: MySQL must answer. Then:
 ```
-docker compose exec -T -u www-data app sh -c 'rm -rf var/cache/* ; php -d memory_limit=-1 bin/console cache:clear --env=prod'
+./release.sh module malfini_api /tmp/malfini-prices.lock
 docker compose exec -T -u www-data app php bin/console list adwear:malfini --env=prod | grep -c 'adwear:malfini:'
-docker compose restart app
 ```
-Under traffic the `rm` can report "Directory not empty". It has still done its job, so check the count before you run
-it again. The restart makes sure no Apache worker keeps the old container.
+`release.sh module` restarts app (no Apache worker keeps the old container), clears every kernel cache safely under
+traffic, rebuilds it, runs any pending module upgrade and checks that the front page and BO login answer 200. A bare
+`rm -rf var/cache/*` under traffic fails with "Directory not empty"; don't use it.
 
 **Fix: the job itself fails** (an error in its log):
 - Malfini returns all zeros between 23:00 and 23:59 UTC. That's why the stock sync skips that slot, and a single
@@ -265,6 +265,18 @@ disk, and runs every post-step. Run it again to come back. Older releases: `./re
 undo `deploy/sql` migrations or the newer crontab and host scripts. Details: [README.md § Day-to-day](README.md#day-to-day).
 
 **A module:** `git revert` in the module repo and push `main`. Never edit files on the server. See the README Day-to-day row.
+
+**A red deploy run.** Module and theme workflows end with `./release.sh module <name>` / `./release.sh theme`, which
+restarts app, clears and rebuilds the caches, runs the module's pending upgrade and checks the front page and BO
+login. Each run is a line in `logs/module-releases.log`; image releases stay in `logs/releases.log`. The files
+are already on the server when it fails, so re-run the same command over SSH once the cause is gone:
+- `another release is running, waiting` / `gave up waiting for logs/release.lock`: one deploy runs at a time
+  (main, modules, theme, rollback). Re-run when the other one has finished.
+- `… is held (its cron is running)`: malfini_api waits for its price sync. Re-run after it (`logs/cron-prices.log`).
+- `probe: front page is not 200` / `probe: BO login is not 200`: see [Site down or slow](#site-down-or-slow) or
+  [Back office 500, shop works](#back-office-500-shop-works), then re-run.
+- `moved-aside cache not fully deleted`: harmless once, the next run sweeps it. If it repeats,
+  `docker compose exec -T app du -sh var/cache/*` and delete the `*.old-*` dirs by hand.
 
 **Verify:** `diagnose.sh` green, then reproduce what was broken.
 
