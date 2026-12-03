@@ -1,0 +1,81 @@
+# Hermetic e2e stack, started by bin/e2e.sh: a throwaway copy of the shop.
+#
+# - mysql: its own server on tmpfs, loaded from a dump of the shared local DB
+#   on every run. The service is called "mysql" like the shared one, so the
+#   unchanged app/config/parameters.php reaches this copy and nothing else.
+# - maildev: its own mailbox, under the same name the shop config points at.
+# - app: the checkout under test, mounted read-only; only cache/log/tmp dirs
+#   are writable (tmpfs). Runs apache2-foreground directly, not
+#   docker_run_git.sh (that one seds config/defines.inc.php). Prod mode via
+#   an auto_prepend file.
+# - The network is internal: no internet, no shared DB, no shared maildev.
+#
+# Everything is gone after `down -v`.
+
+name: adwear-e2e
+
+services:
+  mysql:
+    image: mysql:8.4
+    tmpfs:
+      - /var/lib/mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${E2E_DB_PASSWORD:?run through bin/e2e.sh}
+    volumes:
+      - ${E2E_DUMP_DIR:?run through bin/e2e.sh}:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP only answers once the init scripts are done (they run on a socket-only server).
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 2s
+      timeout: 5s
+      retries: 150
+    networks: [e2e]
+
+  maildev:
+    image: maildev/maildev:2.2.1
+    networks: [e2e]
+
+  app:
+    image: adwearpresta-prestashop-git:latest
+    hostname: e2e-app
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SYMFONY_ENV: prod   # bin/console; web requests get prod from prod-mode.php
+      PS_SHOP_ID: "1"
+      PS_LANGUAGE_ID: "1"
+    command:
+      - sh
+      - -c
+      - >-
+        chown www-data:www-data var/cache var/logs var/sessions cache/smarty/cache cache/smarty/compile
+        cache/tcpdf cache/cachefs cache/purifier cache/push themes/adwear/assets/cache img/tmp
+        && exec apache2-foreground
+    working_dir: /var/www/html
+    volumes:
+      - ${E2E_CHECKOUT:?run through bin/e2e.sh}:/var/www/html:ro
+      - ${E2E_SHARED:?run through bin/e2e.sh}/img:/var/www/html/img:ro
+      - ${E2E_SHARED}/upload:/var/www/html/upload:ro
+      - ${E2E_SHARED}/download:/var/www/html/download:ro
+      - ./stack/prod-mode.php:/e2e/prod-mode.php:ro
+      - ./stack/php.ini:/usr/local/etc/php/conf.d/zz-e2e.ini:ro
+    tmpfs:
+      - /var/www/html/var/cache
+      - /var/www/html/var/logs
+      - /var/www/html/var/sessions
+      - /var/www/html/cache/smarty/cache
+      - /var/www/html/cache/smarty/compile
+      - /var/www/html/cache/tcpdf
+      - /var/www/html/cache/cachefs
+      - /var/www/html/cache/purifier
+      - /var/www/html/cache/push
+      - /var/www/html/themes/adwear/assets/cache
+      - /var/www/html/img/tmp
+    networks:
+      e2e:
+        aliases: [e2e-app]
+
+networks:
+  e2e:
+    internal: true
