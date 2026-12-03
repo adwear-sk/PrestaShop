@@ -17,6 +17,16 @@ test.describe('harness', () => {
     expect(await page.evaluate(() => navigator.userAgent)).not.toMatch(/Headless|bot|spider|crawler/i);
   });
 
+  // Desktop Chromium and the phone's WebKit both: the banner would cover the money-path specs' buttons
+  for (const tag of ['', ' @mobile']) {
+    test(`cookie banner stays out of the specs (it hides from automation)${tag}`, async ({ page }) => {
+      await page.goto('/');
+      expect(await page.evaluate(() => navigator.webdriver)).toBe(true);
+      await page.waitForLoadState('load');
+      await expect(page.locator('#cc-main .cm')).toHaveCount(0);
+    });
+  }
+
   test('test DB is the e2e copy and the mailbox starts empty', async () => {
     const domain = await one<{ value: string }>("SELECT value FROM ps_configuration WHERE name = 'PS_SHOP_DOMAIN'");
     expect(domain.value).toBe('e2e-app');

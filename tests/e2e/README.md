@@ -37,4 +37,6 @@ folder and the clone's customer data).
   worktree's copy DB instead of the shared one, to test state the shared DB doesn't have yet (a module enabled
   only there); main's ship gate always runs on the shared DB.
 - Gotchas: Adwear's bot filter treats `HeadlessChrome` as a bot (no cart): keep the device presets. With page JS
-  off, Playwright's stability check can stall a click ~28 s: use `{ force: true }` there.
+  off, Playwright's stability check can stall a click ~28 s: use `{ force: true }` there. The cookie banner hides
+  itself from automation (`navigator.webdriver`), so specs never see it; `consent.spec.ts` overrides that.
+  New specs only run through the checkout's own `bin/e2e.sh` (it reads `specs/` next to itself).
