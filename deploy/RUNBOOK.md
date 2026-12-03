@@ -272,7 +272,7 @@ login. Each run is a line in `logs/module-releases.log`; image releases stay in 
 are already on the server when it fails, so re-run the same command over SSH once the cause is gone:
 - `another release is running, waiting` / `gave up waiting for logs/release.lock`: one deploy runs at a time
   (main, modules, theme, rollback). Re-run when the other one has finished.
-- `… is held (its cron is running)`: malfini_api waits for its price sync. Re-run after it (`logs/cron-prices.log`).
+- `… still held after 60 min`: malfini_api waits for its price sync. Re-run after it (`logs/cron-prices.log`).
 - `probe: front page is not 200` / `probe: BO login is not 200`: see [Site down or slow](#site-down-or-slow) or
   [Back office 500, shop works](#back-office-500-shop-works), then re-run.
 - `moved-aside cache not fully deleted`: harmless once, the next run sweeps it. If it repeats,

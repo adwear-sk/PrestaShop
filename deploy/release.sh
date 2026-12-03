@@ -35,11 +35,25 @@ MODULE_LOG=logs/module-releases.log
 mkdir -p logs
 # One release at a time across the main deploy, module and theme deploys and a manual
 # rollback: each CI concurrency group covers only its own repo, and module deploys
-# restarting app at the same time killed each other (2026-10-16/18). Wait, don't fail.
+# restarting app at the same time killed each other (2026-10-16/18). Wait, don't fail:
+# module/theme runs up to an hour (a bulk push queues them; the job timeout is 6 h),
+# the image path 15 min (deploy-prod.yml's ssh step allows 40).
+if [ "${1:-}" = module ] && [ -n "${3:-}" ]; then
+  # A cron's lock (e.g. /tmp/malfini-prices.lock) is held for the whole run: the
+  # restart would kill that cron mid-run, and the upgrade must not overlap it. The
+  # crons use flock -n, so they skip while we hold it. Taken before release.lock so
+  # a long price sync never blocks other deploys.
+  exec 8>"$3"
+  if ! flock -n 8; then
+    echo "release.sh: $3 is held (its cron is running), waiting (up to 60 min)"
+    flock -w 3600 8 || { echo "release.sh: $3 still held after 60 min; re-run the deploy later" >&2; exit 1; }
+  fi
+fi
+case "${1:-}" in module|theme) lock_wait=3600 ;; *) lock_wait=900 ;; esac
 exec 9>logs/release.lock
 if ! flock -n 9; then
-  echo "release.sh: another release is running, waiting (up to 15 min)"
-  flock -w 900 9 || { echo "release.sh: gave up waiting for logs/release.lock" >&2; exit 1; }
+  echo "release.sh: another release is running, waiting (up to $((lock_wait / 60)) min)"
+  flock -w "$lock_wait" 9 || { echo "release.sh: gave up waiting for logs/release.lock" >&2; exit 1; }
 fi
 
 app() { docker compose exec -T -u www-data "$APP" "$@"; }
@@ -101,13 +115,6 @@ case "${1:-}" in
     name=${2:-}
     case $name in ''|*[!a-z0-9_]*) echo "usage: release.sh module <name> [lock-file]" >&2; exit 2 ;; esac
     app test -d "modules/$name" || { echo "module: modules/$name not found in the app container" >&2; exit 1; }
-    # A lock-file (a cron's flock, e.g. /tmp/malfini-prices.lock) is held for the
-    # whole run: the restart below would kill that cron mid-run, and the upgrade
-    # must not overlap it. The crons use flock -n, so they skip while we hold it.
-    if [ -n "${3:-}" ]; then
-      exec 8>"$3"
-      flock -w 600 8 || { echo "module: $3 is held (its cron is running); re-run the deploy later" >&2; exit 1; }
-    fi
     # Drops Apache workers pinned to an old compiled container.
     docker compose restart "$APP"
     clear_caches
