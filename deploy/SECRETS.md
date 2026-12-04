@@ -171,7 +171,11 @@ Owner checklist (tick, never send values to anyone), redo yearly and after any c
 
 ## Rotation log
 
+One row per rotation or leak check, newest last: date, secret name (never the value), why, and where it is
+recorded. A check that rotated nothing gets a row too, with `—` as the secret.
+
 | Date | Secret | Why | Ref |
 |---|---|---|---|
 | 2026-11-17 | `ADMIN_FOLDER` | old name was in public git history | board sec-secrets-s20 |
 | 2026-11-19 | — | audit found no other exposed value | board sec-secrets-s10/s30 |
+| 2026-12-03 | — | full inventory for this file; no value found exposed, so nothing rotated | board cicd-secrets-s10 |
