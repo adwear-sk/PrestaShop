@@ -9,8 +9,10 @@ Never paste `.env` contents or the admin folder name anywhere (chat, issues, the
 
 ## 0. How you notice today
 
-No alert leaves the server yet. `healthcheck.sh` runs every 5 minutes, but with `ALERT_URL` unset its
-alerts only reach `logs/cron-healthcheck.log`. Push alerts come with the owner app (board items `ops-alerts`,
+`healthcheck.sh` runs every 5 minutes. Only the disk alert leaves the server by default: at 15 % free disk it
+mails the shop address ("Na serveri zostáva len N % voľného miesta na disku", see [Disk full](#disk-full)) and
+mails again when it recovers. Every other alert reaches `logs/cron-healthcheck.log` only, unless `ALERT_URL`
+(an ntfy topic) is set in `/opt/adwear/.env`. Push alerts come with the owner app (board items `ops-alerts`,
 `app-alert-rules`). Until then, problems surface in one of three ways:
 
 - **Daily morning check (the routine):** run `diagnose.sh` once a day. It takes about a minute.
@@ -83,7 +85,8 @@ Caddyfile. Note on the board what the requests looked like (path, user agent).
 
 ## Disk full
 
-Past case: 2026-11-04 (13 h down). Crawlers filled the filter cache table `ps_layered_filter_block` and the binlogs,
+You get the mail "Na serveri zostáva len N % voľného miesta na disku" at 15 % free. Below 10 % free, contact-form
+attachments are no longer stored (adwear_formguard). Past case: 2026-11-04 (13 h down). Crawlers filled the filter cache table `ps_layered_filter_block` and the binlogs,
 and MySQL stopped committing.
 
 **Check:** `df -h /`. Then find what is big:

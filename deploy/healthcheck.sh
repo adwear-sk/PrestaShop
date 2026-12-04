@@ -39,7 +39,8 @@
 # ALERT_URL: set it in /opt/adwear/.env to get alerts off this box, as a plain
 # POST of the message text (an ntfy topic works as is). Sent once when a check
 # fails and once when it recovers. Without it alerts only reach the log, which
-# cannot be written when the disk is full. Whoever holds the URL reads the
+# cannot be written when the disk is full. The disk alert (15 % free) is also
+# mailed to the shop address (mail_shop), with or without ALERT_URL. Whoever holds the URL reads the
 # messages, so they must never contain the admin folder name.
 #
 # AUTO_RESTART: off by default. When set to 1, a confirmed failure triggers one
@@ -93,14 +94,42 @@ track() {
   fi
 }
 
+# Mails the shop address through the shop's own mail setup (core log_alert
+# template, subject = the message) and writes the same text to the PrestaShop
+# log. Used for the disk alert only: the owner reads that mailbox, while the
+# other alerts go to ALERT_URL (sec-upload-size-limit, user 2026-12-04).
+mail_shop() {
+  timeout 60 docker compose exec -T -u www-data app php -r '
+    require "/var/www/html/config/config.inc.php";
+    PrestaShopLogger::addLog($argv[1], 3);
+    exit(Mail::send((int) Configuration::get("PS_LANG_DEFAULT"), "log_alert", $argv[1], [],
+      Configuration::get("PS_SHOP_EMAIL")) ? 0 : 1);' -- "$1" >/dev/null 2>&1 && return 0
+  log "WARN could not mail the shop: $1"
+  return 1
+}
+
+# DISK_ALERT_PCT 85 = 15 % free, the level the owner asked to hear about.
+# adwear_formguard stops keeping contact attachments at 10 % free.
+# The mail has its own marker (the state last mailed), so a send that fails
+# (app container restarting, SMTP down) is retried on the next run.
 check_disk() {
-  local pct
+  local pct state mailed mailed_file="$STACK_DIR/logs/.healthcheck.disk-mailed"
   pct=$(df --output=pcent / | tail -1 | tr -dc 0-9)
   if [ "$pct" -ge "$DISK_ALERT_PCT" ]; then
+    state=fail
     track disk fail "disk at ${pct}%"
   else
+    state=ok
     track disk ok "disk at ${pct}%"
   fi
+  mailed=$(cat "$mailed_file" 2>/dev/null)
+  [ "$state" = "${mailed:-ok}" ] && return 0
+  if [ "$state" = fail ]; then
+    mail_shop "Na serveri zostáva len $((100 - pct)) % voľného miesta na disku"
+  else
+    mail_shop "Miesto na disku je opäť v poriadku ($((100 - pct)) % voľné)"
+  fi && printf '%s' "$state" > "$mailed_file"
+  return 0
 }
 
 check_marker() {
