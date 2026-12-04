@@ -57,8 +57,11 @@ www.adwear.sk {
 	# Installer, git metadata and repo files that must never be served. The
 	# image no longer ships most of them; this covers older images and any
 	# file that slips back in. 404, so probes learn nothing.
+	# deploy/, tests/, tools/ and docs/ added 2026-12-04: older images let anyone
+	# run tools/foreignkeyGenerator/foreign.php (sec-deploy-files-exposed).
 	@repoFiles {
 		path /install-dev /install-dev/* /install /install/* /.* /.*/* *.md /composer.json /composer.lock /Makefile /docker-compose*.yml /phpunit*.xml
+		path /deploy /deploy/* /tests /tests/* /tools/* /docs/* /INSTALL.txt /package-lock.json /rector.php /phpstan* /docker-compose* /themes/webpack.config.js /themes/package*.json /themes/.eslint*
 		not path /.well-known/*
 	}
 	respond @repoFiles 404
