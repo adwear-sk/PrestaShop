@@ -99,6 +99,7 @@ services:
       - ./custom/modules/adwear_anda:/var/www/html/modules/adwear_anda
       - ./custom/modules/adwear_canis:/var/www/html/modules/adwear_canis
       - ./custom/modules/adwear_invoicing:/var/www/html/modules/adwear_invoicing
+      - ./custom/modules/adwear_formguard:/var/www/html/modules/adwear_formguard
       - ./custom/themes/adwear:/var/www/html/themes/adwear
     depends_on:
       mysql:
