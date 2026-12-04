@@ -224,6 +224,17 @@ if [ $smoke_ok = 1 ]; then
   export E2E_ADMIN_DIR="$admin" E2E_EMPLOYEE_EMAIL E2E_EMPLOYEE_PASSWORD E2E_UID E2E_GID
   "${COMPOSE[@]}" exec -T -u www-data -e E2E_EMPLOYEE_EMAIL -e E2E_EMPLOYEE_PASSWORD app php /e2e/employee.php \
     >"$TMP/employee.log" 2>&1 || { tail -3 "$TMP/employee.log"; abort employee "creating the test employee failed"; }
+  # With adwear_bo2fa installed the BO login asks for a TOTP code: enrol the test
+  # employee with a per-run secret, which boLogin() turns into codes.
+  E2E_BO2FA_SECRET=""
+  if "${COMPOSE[@]}" exec -T -u www-data app php bin/console list adwear:bo2fa >/dev/null 2>&1; then
+    E2E_BO2FA_SECRET="$(head -c 20 /dev/urandom | base32 | tr -d '=')"
+    export E2E_BO2FA_SECRET
+    "${COMPOSE[@]}" exec -T -u www-data -e E2E_BO2FA_SECRET app php bin/console adwear:bo2fa:enrol "$E2E_EMPLOYEE_EMAIL" \
+      --secret-env=E2E_BO2FA_SECRET >>"$TMP/employee.log" 2>&1 \
+      || { tail -3 "$TMP/employee.log"; abort employee "enrolling the test employee in adwear_bo2fa failed"; }
+  fi
+  export E2E_BO2FA_SECRET
   rm -rf "$E2E_DIR/test-results" "$E2E_DIR/playwright-report" "$E2E_DIR/.state"
   pw_ok=0
   if "${COMPOSE[@]}" run --rm -T runner npx playwright test ${PW_ARGS[@]+"${PW_ARGS[@]}"} 2>&1 \

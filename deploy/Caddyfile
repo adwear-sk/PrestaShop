@@ -126,8 +126,9 @@ www.adwear.sk {
 			events 20
 			window 1m
 		}
-		# Back-office login, password-reset request and reset POSTs, against
-		# password guessing (PrestaShop itself never locks an account). PS 9
+		# Back-office login, password-reset request and reset POSTs, and the
+		# adwear_bo2fa code pages (/<folder>/modules/bo2fa/verify|setup), against
+		# password and code guessing (PrestaShop itself never locks an account). PS 9
 		# serves them at /<folder>/login and /<folder>/index.php/login (the
 		# legacy ?controller=AdminLogin URL 308s there), so any POST whose path
 		# has one of these segments counts. The front-office login is
@@ -137,7 +138,7 @@ www.adwear.sk {
 		zone bo_login_minute {
 			match {
 				method POST
-				path_regexp /(login|request-password-reset|reset-password)(/|$)
+				path_regexp /(login|request-password-reset|reset-password|bo2fa/verify|bo2fa/setup)(/|$)
 			}
 			key {remote_host}
 			events 5
@@ -146,7 +147,7 @@ www.adwear.sk {
 		zone bo_login_hour {
 			match {
 				method POST
-				path_regexp /(login|request-password-reset|reset-password)(/|$)
+				path_regexp /(login|request-password-reset|reset-password|bo2fa/verify|bo2fa/setup)(/|$)
 			}
 			key {remote_host}
 			events 30

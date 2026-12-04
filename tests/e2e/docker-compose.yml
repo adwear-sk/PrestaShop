@@ -97,6 +97,7 @@ services:
       E2E_ADMIN_DIR: ${E2E_ADMIN_DIR:-}
       E2E_EMPLOYEE_EMAIL: ${E2E_EMPLOYEE_EMAIL:-}
       E2E_EMPLOYEE_PASSWORD: ${E2E_EMPLOYEE_PASSWORD:-}
+      E2E_BO2FA_SECRET: ${E2E_BO2FA_SECRET:-}
     volumes:
       - ./:/e2e
     networks: [e2e]

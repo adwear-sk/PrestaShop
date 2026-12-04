@@ -100,6 +100,7 @@ services:
       - ./custom/modules/adwear_canis:/var/www/html/modules/adwear_canis
       - ./custom/modules/adwear_invoicing:/var/www/html/modules/adwear_invoicing
       - ./custom/modules/adwear_formguard:/var/www/html/modules/adwear_formguard
+      - ./custom/modules/adwear_bo2fa:/var/www/html/modules/adwear_bo2fa
       - ./custom/themes/adwear:/var/www/html/themes/adwear
     depends_on:
       mysql:

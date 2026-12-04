@@ -14,7 +14,7 @@ the shop. Main runs it before every push batch (WORKFLOW §8); red = no push.
 | migrate | pending `deploy/sql` files + custom-module upgrades, as a deploy would |
 | warmup | `cache:warmup` in the copy |
 | smoke | `bin/smoke.sh` against the copy |
-| specs | `specs/*.spec.ts`, after a per-run SuperAdmin is created in the copy |
+| specs | `specs/*.spec.ts`, after a per-run SuperAdmin is created in the copy (and enrolled in adwear_bo2fa with a per-run TOTP secret, `E2E_BO2FA_SECRET`, when that module is active) |
 | tripwire | shared-DB orders and every repo's working tree unchanged |
 
 Exit 0 green; 1 = smoke, specs or a tripwire red; 2 = the run aborted (usage, preflight, deps, theme build,
@@ -27,7 +27,8 @@ folder and the clone's customer data).
 
 - Test data comes from `lib/global-setup.ts` (SQL against the copy): never hard-code product, carrier or state ids.
 - Helpers: `lib/shop.ts` (product page, add to cart, cart lines), `lib/checkout.ts` (guest company checkout,
-  order row, overflow), `lib/mail.ts` (this run's maildev), `lib/db.ts`, `boLogin` in `lib/fixtures.ts`.
+  order row, overflow), `lib/mail.ts` (this run's maildev), `lib/db.ts`, `boLogin` in `lib/fixtures.ts`
+  (answers the 2FA code page; a code works once, so a second login within the same 30 s waits for the next one).
 - One worker: specs share one shop and one mailbox; match mails by the test's own e-mail or `#<id_order> -`.
 - `@mobile` in a title runs it in the phone project (WebKit, 390 px) instead of desktop.
 - Run a subset: `bin/e2e.sh -- -g <name>`. `E2E_KEEP=1` leaves the stack up afterwards to inspect the copy

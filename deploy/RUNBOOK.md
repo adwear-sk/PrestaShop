@@ -230,15 +230,32 @@ On a failure it records whether the compiled container named in the error is MIS
 ## Back office login answers 429
 
 Caddy allows 5 back-office login POSTs a minute and 30 an hour per client IP (`bo_login` zones in the Caddyfile).
-Wrong passwords, "forgot password" requests and reset submits all count, and so does everyone behind one office IP.
+Passwords, "forgot password" requests, reset submits and 2FA code submits all count (a normal login is 2: password
+and code), and so does everyone behind one office IP.
 
-**Check:** who is posting: `grep '"method":"POST"' logs/caddy/access.log | grep -E '/(login|request-password-reset|reset-password)' | grep -o '"client_ip":"[^"]*"' | sort | uniq -c | sort -rn | head`.
+**Check:** who is posting: `grep '"method":"POST"' logs/caddy/access.log | grep -E '/(login|request-password-reset|reset-password|bo2fa/verify|bo2fa/setup)' | grep -o '"client_ip":"[^"]*"' | sort | uniq -c | sort -rn | head`.
 Your own IP near the top: you hit the limit. Other IPs: someone is guessing, and the limit is doing its job.
 
 **Fix:** wait (a minute, at most an hour). If you can't wait, `docker compose restart caddy` clears every counter, which
 takes the site down for a few seconds. Block a guessing IP as in [Site down or slow](#site-down-or-slow).
 
 **Verify:** the login form takes your password again.
+
+## Back office 2FA: locked out or lost the phone
+
+After the password the back office asks for a 6-digit code from the phone app (`adwear_bo2fa`, see its README).
+
+- **No phone:** type one of the recovery codes from Bitwarden into the code field. Each works once.
+- **"Príliš veľa nesprávnych kódov":** 5 wrong codes lock the code step for 15 minutes. Wait, or the SuperAdmin
+  presses "Odomknúť" on the module page. Check the phone's clock if valid-looking codes are refused.
+- **Phone lost, no recovery codes, or a new phone:** the SuperAdmin presses "Zrušiť (nový telefón)" on the module page.
+  If nobody can log in, over SSH:
+  `docker compose exec -T -u www-data app php bin/console adwear:bo2fa:reset <email>`. The next login then sets the
+  second factor up again (24 h window).
+- **Last resort** (the module itself breaks logins):
+  `docker compose exec -T -u www-data app php bin/console prestashop:module disable adwear_bo2fa`.
+
+**Verify:** `adwear:bo2fa:status` shows the employee enrolled again, and the login reaches the dashboard.
 
 ## Editor "browse server" shows 404
 
