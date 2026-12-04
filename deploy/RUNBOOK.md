@@ -278,6 +278,21 @@ are already on the server when it fails, so re-run the same command over SSH onc
 - `moved-aside cache not fully deleted`: harmless once, the next run sweeps it. If it repeats,
   `docker compose exec -T app du -sh var/cache/*` and delete the `*.old-*` dirs by hand.
 
+**A run that hung, lost its connection or was cancelled.** Every release runs detached from the SSH session
+(first line: `release.sh: running detached, log: logs/runs/…`). The run only streams the log, so a dropped
+connection, a cancelled CI run or Ctrl-C stops the streaming, not the release; a queued release still runs once it
+gets the lock. The stream prints a line at least every minute (`still waiting … (n/60 min)`, image releases
+`n/15`, or `still running, no output for n min`), so a CI log silent for minutes has lost its connection.
+Don't re-run straight away:
+- `ls -t logs/runs | head` and `tail logs/runs/<newest>.log`. `<run>.rc` holds the exit code once the run
+  has finished and is the only sign that it did (`logs/releases.log` gets its line before the post-steps).
+  No `.rc` and the pid in `<run>.pid` alive (`kill -0 $(cat <run>.pid)`): it is still running or waiting.
+- `.rc` 0: done. Non-zero: treat it like a red run above.
+- No `.rc` and the pid gone: it was killed. Check nothing else still runs (`pgrep -af release.sh`,
+  `flock -n logs/release.lock true` succeeds), then re-run the command.
+- To stop a run on purpose (a wrong rollback), kill its whole process group: `kill -- -$(cat <run>.pid)`.
+  Killing just the pid leaves the release running without its `.rc`.
+
 **Verify:** `diagnose.sh` green, then reproduce what was broken.
 
 ## After a reboot

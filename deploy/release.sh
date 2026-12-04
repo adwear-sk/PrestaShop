@@ -22,7 +22,13 @@
 #
 # ADWEAR_ROOT, ADWEAR_APP (compose service), ADWEAR_ENV and DOMAIN default to the
 # VPS; override them (plus COMPOSE_FILE) to rehearse `module`/`theme` locally.
+#
+# Every release runs detached from the SSH session that started it, logging to
+# logs/runs/<utc>-<args>-<pid>.log; the caller only streams that log and gets its
+# exit code. A dropped connection or a cancelled CI run therefore never cuts a
+# release off half-way (see the detach block below).
 set -eu
+self=$(readlink -f "$0")
 cd "${ADWEAR_ROOT:-/opt/adwear}"
 APP=${ADWEAR_APP:-app}
 SF_ENV=${ADWEAR_ENV:-prod}
@@ -33,11 +39,83 @@ MODULE_LOG=logs/module-releases.log
 # As root, `crontab` below would install the schedule for root and every cron would run twice.
 [ "$(id -u)" != 0 ] || { echo "release.sh: run it as the deploy user, not root" >&2; exit 1; }
 mkdir -p logs
+
+# Detach. The SSH session that runs this script (a CI deploy, or you) can drop at
+# any time: GitHub's runners lose idle connections after a few minutes, and a run
+# can be cancelled. sshd then closes our stdout, and the next line we print kills
+# us with SIGPIPE. On 2026-12-04 a queued malfini_api deploy died that way right
+# after restarting app, before its cache clear, upgrade and probe. So the real
+# run is a child in its own session with output to logs/runs/ and no tie to the
+# connection; this process only streams its log and returns its exit code. If
+# the connection drops, only the streaming dies and the release completes: check
+# logs/runs/ and logs/module-releases.log. `list` and usage errors stay inline.
+if [ -z "${RELEASE_DETACHED:-}" ]; then
+  case "${1:-}" in
+    ""|-*|list) ;;
+    *)
+      mkdir -p logs/runs
+      find logs/runs -type f -mtime +30 -delete 2>/dev/null || true
+      run=logs/runs/$(date -u +%Y%m%dT%H%M%SZ)-$(printf '%s' "$*" | tr -c 'A-Za-z0-9_.-' '_' | cut -c1-60)-$$
+      : > "$run.log"
+      # The child writes its pid first and its exit code last; setsid detaches it
+      # from the session (its pid leads a new process group: `kill -- -<pid>`
+      # stops the whole run), </dev/null from the connection's stdin. The child
+      # repeats the cd above, so pass the root as an absolute path.
+      export ADWEAR_ROOT="$(pwd -P)"
+      RELEASE_DETACHED=1 setsid sh -c 'echo $$ > "$0.pid"; sh "$@"; echo $? > "$0.rc"' \
+        "$run" "$self" "$@" < /dev/null >> "$run.log" 2>&1 &
+      starter=$!
+      until [ -s "$run.pid" ]; do
+        kill -0 "$starter" 2>/dev/null || [ -s "$run.pid" ] \
+          || { echo "release.sh: the detached run did not start (see $run.log)" >&2; exit 1; }
+        sleep 0.2
+      done
+      pid=$(cat "$run.pid")
+      echo "release.sh: running detached, log: $run.log"
+      # Streams the log until the child exits. Probes, cache warm-ups and the
+      # sitemap step can print nothing for minutes, and a quiet connection is the
+      # one an idle timeout drops, so every quiet minute gets a line of its own.
+      tail -n +1 -f --pid="$pid" "$run.log" &
+      streamer=$!
+      size=$(wc -c < "$run.log") quiet=0
+      while [ ! -e "$run.rc" ] && kill -0 "$pid" 2>/dev/null; do
+        sleep 5
+        now=$(wc -c < "$run.log")
+        if [ "$now" != "$size" ]; then
+          size=$now quiet=0
+        else
+          quiet=$((quiet + 5))
+          [ $((quiet % 60)) != 0 ] || echo "release.sh: still running, no output for $((quiet / 60)) min"
+        fi
+      done
+      wait "$streamer" || true
+      rc=$(cat "$run.rc" 2>/dev/null || true)
+      case $rc in
+        ''|*[!0-9]*) echo "release.sh: the detached run ended without an exit code (killed?); see $run.log" >&2; exit 1 ;;
+      esac
+      exit "$rc"
+      ;;
+  esac
+fi
+
+# Waits for the lock on fd $1 for up to $2 minutes. A plain `flock -w` is silent
+# for the whole wait, and a silent SSH session is the one an idle timeout drops;
+# a line every minute keeps it busy and shows the run is alive.
+wait_lock() {
+  fd=$1 cap=$2 what=$3 waited=0
+  until flock -w 60 "$fd"; do
+    waited=$((waited + 1))
+    [ "$waited" -lt "$cap" ] || return 1
+    echo "release.sh: still waiting for $what ($waited/$cap min)"
+  done
+}
+
 # One release at a time across the main deploy, module and theme deploys and a manual
 # rollback: each CI concurrency group covers only its own repo, and module deploys
 # restarting app at the same time killed each other (2026-10-16/18). Wait, don't fail:
-# module/theme runs up to an hour (a bulk push queues them; the job timeout is 6 h),
-# the image path 15 min (deploy-prod.yml's ssh step allows 40).
+# module/theme runs up to an hour (a bulk push queues them; their jobs time out at
+# 150 min, sized for a cron lock + this wait), the image path 15 min (deploy-prod.yml's
+# ssh step allows 40).
 if [ "${1:-}" = module ] && [ -n "${3:-}" ]; then
   # A cron's lock (e.g. /tmp/malfini-prices.lock) is held for the whole run: the
   # restart would kill that cron mid-run, and the upgrade must not overlap it. The
@@ -46,14 +124,14 @@ if [ "${1:-}" = module ] && [ -n "${3:-}" ]; then
   exec 8>"$3"
   if ! flock -n 8; then
     echo "release.sh: $3 is held (its cron is running), waiting (up to 60 min)"
-    flock -w 3600 8 || { echo "release.sh: $3 still held after 60 min; re-run the deploy later" >&2; exit 1; }
+    wait_lock 8 60 "$3" || { echo "release.sh: $3 still held after 60 min; re-run the deploy later" >&2; exit 1; }
   fi
 fi
-case "${1:-}" in module|theme) lock_wait=3600 ;; *) lock_wait=900 ;; esac
+case "${1:-}" in module|theme) lock_wait=60 ;; *) lock_wait=15 ;; esac
 exec 9>logs/release.lock
 if ! flock -n 9; then
-  echo "release.sh: another release is running, waiting (up to $((lock_wait / 60)) min)"
-  flock -w "$lock_wait" 9 || { echo "release.sh: gave up waiting for logs/release.lock" >&2; exit 1; }
+  echo "release.sh: another release is running, waiting (up to $lock_wait min)"
+  wait_lock 9 "$lock_wait" logs/release.lock || { echo "release.sh: gave up waiting for logs/release.lock" >&2; exit 1; }
 fi
 
 app() { docker compose exec -T -u www-data "$APP" "$@"; }
