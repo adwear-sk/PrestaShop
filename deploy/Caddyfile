@@ -33,6 +33,17 @@ www.adwear.sk {
 	# headers are set here.
 	handle_errors {
 		import security_headers
+		# request_body below: a contact post over the cap gets this page instead
+		# of a bare 413.
+		@bodyTooLarge expression {err.status_code} == 413
+		handle @bodyTooLarge {
+			header Content-Type "text/html; charset=utf-8"
+			respond <<HTML
+				<!doctype html><html lang="sk"><meta charset="utf-8"><title>Príloha je príliš veľká</title>
+				<p>Príloha je príliš veľká: kontaktný formulár prijme súbor najviac do 10 MB. Väčší súbor nám prosím pošlite e-mailom.</p>
+				<p><a href="/kontaktujte-nas">Späť na kontaktný formulár</a></p></html>
+				HTML 413
+		}
 	}
 	encode zstd gzip
 	# The back office is hardened by renaming its folder to an unguessable
@@ -84,6 +95,25 @@ www.adwear.sk {
 		query q=*
 	}
 	respond @homeFilters "Filtering is not available on this page." 403
+
+	# Contact form attachments: adwear_formguard refuses files over 10 MB, PHP
+	# takes up to 64 MB. Stop bigger bodies here, before they tie up an Apache
+	# worker and upload/ (sec-upload-size-limit). 12 MB leaves room for the
+	# multipart overhead. Only the contact post: back-office uploads stay at 64 MB.
+	@contactPost {
+		method POST
+		path /kontaktujte-nas*
+	}
+	@contactPostQuery {
+		method POST
+		query controller=contact
+	}
+	request_body @contactPost {
+		max_size 12MB
+	}
+	request_body @contactPostQuery {
+		max_size 12MB
+	}
 
 	# Each filter request runs a set of catalogue-wide COUNT queries, so cap
 	# them per client IP (429 + Retry-After past the limit). A shopper clicking
