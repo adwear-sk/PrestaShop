@@ -2,6 +2,7 @@ import { test, expect } from '../lib/fixtures';
 import { openProduct, addToCart } from '../lib/shop';
 import { checkoutToPayment, placeOrder, orderRow, overflow, testEmail, company, type Payment } from '../lib/checkout';
 import { sentTo, waitForMails } from '../lib/mail';
+import { rows } from '../lib/db';
 
 // Guest company orders for every payment × carrier pair the shop offers.
 const matrix: { payment: Payment; carrier: 'courier' | 'pickup' }[] = [
@@ -62,3 +63,29 @@ for (const { payment, carrier } of matrix) {
     expect(shopMail.subject).toContain(expected.shop);
   });
 }
+
+// Checkout hides cash on delivery for Osobný odber, but the module's validation URL used to create
+// the order anyway (adwear_shippay_details refuses it since 1.2.0, checkout-cod-pickup-bypass).
+test('no cash on delivery at pickup via the validation URL', async ({ page, fx }) => {
+  const email = testEmail('cod-pickup-url');
+  await openProduct(page, fx.simple);
+  await addToCart(page);
+  const offered = await checkoutToPayment(page, email, fx.carriers.pickup);
+  expect(offered).not.toContain('ps_cashondelivery');
+
+  const refusals = async () => (await rows<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM ps_log WHERE message LIKE 'adwear_shippay_details: refused ps_cashondelivery%'`))[0].n;
+  const before = await refusals();
+  const res = await page.goto('/module/ps_cashondelivery/validation');
+  expect(res?.status(), 'the shop error page').toBe(500);
+  expect(page.url(), 'no order confirmation').not.toContain('potvrdenie-objednavky');
+  expect(await refusals(), 'refused by the carrier guard').toBe(before + 1);
+  const placed = await rows<{ id_order: number }>(
+    `SELECT o.id_order FROM ps_orders o JOIN ps_customer c ON c.id_customer = o.id_customer WHERE c.email = ?`, [email]);
+  expect(placed, 'no order for the refused payment').toHaveLength(0);
+
+  // The same cart still goes through with a payment the carrier allows.
+  await page.goto('/objednavka');
+  const id = await placeOrder(page, 'ps_wirepayment');
+  expect(await orderRow(id)).toMatchObject({ module: 'ps_wirepayment', id_carrier: fx.carriers.pickup, email });
+});
