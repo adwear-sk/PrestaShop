@@ -130,6 +130,9 @@ refuses the path). For a fresh install, copy it in from a checkout of the same c
 and remove it right after:
 `docker compose cp install-dev app:/var/www/html/install-dev` … run the command below …
 `docker compose exec app rm -rf /var/www/html/install-dev`.
+The same `rm` line drops the other repo-only paths (`deploy/`, `tests/`, dev tools), and
+`adwear-deny.conf` in the image refuses `docs/` over HTTP — read the list there before relying
+on one of them inside the container.
 ```bash
 cd /opt/adwear
 docker compose up -d mysql

@@ -94,7 +94,31 @@ WORKDIR /var/www/html
 # Nothing a live shop needs: the web installer (reachable at /install-dev/ until
 # 2026-11-11), the git metadata and repo-only files. Caddy also refuses these
 # paths, so an image built before this line stays covered.
-RUN rm -rf install-dev .git .github docker-compose.yml Makefile bin/worktree.sh bin/pull-prod.sh bin/backup-pull.sh bin/smoke.sh bin/e2e.sh tests/e2e
+# Until 2026-12-04 the image also served deploy/, tests/ and dev tools; worst was
+# tools/foreignkeyGenerator/foreign.php, which rewrites the live schema on one
+# anonymous GET (sec-deploy-files-exposed). Nothing at runtime reads them: crons and
+# deploy/sql are copied to /opt/adwear by CI. tools/profiling stays
+# (config.inc.php includes it when profiling is on), and docs/ stays because the BO
+# import page reads its sample files from disk; adwear-deny.conf below closes it to HTTP.
+RUN rm -rf install-dev .git .github docker-compose.yml Makefile bin/worktree.sh bin/pull-prod.sh bin/backup-pull.sh bin/smoke.sh bin/e2e.sh tests/e2e \
+    deploy tests tools/build tools/assets tools/foreignkeyGenerator \
+    .ai .claude .cursor .windsurf .docker .editorconfig .gitignore .t9n.yml .php-cs-fixer.dist.php .header-stamp-* \
+    ./*.md INSTALL.txt rector.php package-lock.json phpstan*.neon* docker-compose*.yml* \
+    themes/webpack.config.js themes/package.json themes/package-lock.json themes/.eslintrc.js themes/.eslintignore
+
+# Second layer for what has to stay on disk (docs/) and in case a path above
+# comes back unnoticed. 403 here; Caddy answers 404 for the same paths. LocationMatch is applied after .htaccess, so it also beats
+# the "Require all granted" in docs/csv_import/.htaccess. PHP still reads the files.
+RUN printf '%s\n' \
+    '<LocationMatch "^/(deploy|tests|docs|tools/(build|assets|foreignkeyGenerator))(/|$)">' \
+    '    Require all denied' \
+    '</LocationMatch>' \
+    '<LocationMatch "^/(rector\.php|INSTALL\.txt|package-lock\.json|docker-compose[^/]*|phpstan[^/]*|themes/(webpack\.config\.js|package(-lock)?\.json|\.eslint[^/]*))$">' \
+    '    Require all denied' \
+    '</LocationMatch>' \
+    > /etc/apache2/conf-available/adwear-deny.conf \
+  && a2enconf adwear-deny \
+  && apache2ctl -t
 
 # Production mode: the develop branch defaults _PS_MODE_DEV_ to true. Force it
 # off so the live store never runs in debug mode (no stack traces, faster).
