@@ -256,7 +256,10 @@ After the password the back office asks for a 6-digit code from the phone app (`
   `docker compose exec -T -u www-data app php bin/console adwear:bo2fa:reset <email>`. The next login then sets the
   second factor up again (24 h window).
 - **Last resort** (the module itself breaks logins):
-  `docker compose exec -T -u www-data app php bin/console prestashop:module disable adwear_bo2fa`.
+  `docker compose exec -T -u www-data app php bin/console prestashop:module disable adwear_bo2fa`. This switches
+  2FA off for everyone; `prestashop:module enable adwear_bo2fa` once it is fixed.
+- **After a core upgrade** (an upgrade can deactivate non-native modules): `adwear:bo2fa:status` must say
+  `Module: enabled`.
 
 **Verify:** `adwear:bo2fa:status` shows the employee enrolled again, and the login reaches the dashboard.
 

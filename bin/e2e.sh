@@ -23,6 +23,10 @@
 set -uo pipefail
 
 SOURCE_DB=${E2E_SOURCE_DB:-adwearpresta-mysql-1}   # shared local mysql (read-only dump)
+# The schema dumped into the copy. A worktree on its own copy DB can test state the shared
+# DB doesn't have yet (e.g. a module enabled only there): E2E_SOURCE_SCHEMA=prestashop_wt2.
+SOURCE_SCHEMA=${E2E_SOURCE_SCHEMA:-prestashop}
+case $SOURCE_SCHEMA in prestashop|prestashop_wt[0-9]) ;; *) echo "E2E_SOURCE_SCHEMA must be prestashop or prestashop_wtN" >&2; exit 2 ;; esac
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE=(docker compose -p adwear-e2e -f "$ROOT/tests/e2e/docker-compose.yml")
 
@@ -145,7 +149,7 @@ fi
 # --- stack -----------------------------------------------------------------
 mkdir -p "$TMP/initdb"
 docker exec "$SOURCE_DB" sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --quick \
-  --routines --triggers --no-tablespaces --set-gtid-purged=OFF prestashop 2>/dev/null' \
+  --routines --triggers --no-tablespaces --set-gtid-purged=OFF "$1" 2>/dev/null' sh "$SOURCE_SCHEMA" \
   | gzip -1 > "$TMP/initdb/01-prestashop.sql.gz" || abort dump "mysqldump from $SOURCE_DB failed"
 cp "$ROOT/tests/e2e/stack/rewrite.sql" "$TMP/initdb/02-rewrite.sql"
 chmod -R a+rX "$TMP/initdb"
@@ -253,7 +257,9 @@ fi
 [ "$(repos_state)" = "$repos_before" ] || fail tripwire "a repo working tree changed during the run"
 
 echo "total $((SECONDS - T0))s"
-if [ $FAILED = 0 ]; then
+if [ $FAILED = 0 ] && [ "$SOURCE_SCHEMA" != prestashop ]; then
+  echo "e2e OK on $SOURCE_SCHEMA: NOT a ship gate (the shared DB was not tested)"
+elif [ $FAILED = 0 ]; then
   echo "e2e OK"
 else
   echo "e2e FAILED: do not push; fix and re-run"

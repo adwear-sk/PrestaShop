@@ -33,6 +33,8 @@ folder and the clone's customer data).
 - `@mobile` in a title runs it in the phone project (WebKit, 390 px) instead of desktop.
 - Run a subset: `bin/e2e.sh -- -g <name>`. `E2E_KEEP=1` leaves the stack up afterwards to inspect the copy
   (remove it with `docker compose -p adwear-e2e down -v`; the next run also does). `E2E_ALLOW_STRAY=1` runs
-  despite untracked overrides, for authoring only (never green).
+  despite untracked overrides, for authoring only (never green). `E2E_SOURCE_SCHEMA=prestashop_wtN` dumps a
+  worktree's copy DB instead of the shared one, to test state the shared DB doesn't have yet (a module enabled
+  only there); main's ship gate always runs on the shared DB.
 - Gotchas: Adwear's bot filter treats `HeadlessChrome` as a bot (no cart): keep the device presets. With page JS
   off, Playwright's stability check can stall a click ~28 s: use `{ force: true }` there.
