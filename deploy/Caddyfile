@@ -37,7 +37,8 @@ www.adwear.sk {
 	encode zstd gzip
 	# The back office is hardened by renaming its folder to an unguessable
 	# name (injected at build time from the ADMIN_FOLDER CI secret), so there
-	# is no fixed /admin-dev path for bots to find. Nothing to gate here.
+	# is no fixed /admin-dev path for bots to find. Its login POSTs are capped
+	# by the bo_login zones below, matched without naming the folder.
 
 	# The only place the real client IP is recorded (Apache gets it through
 	# X-Forwarded-For). Mounted at /opt/adwear/logs/caddy on the VPS; kept 14
@@ -115,6 +116,32 @@ www.adwear.sk {
 			key {remote_host}
 			events 20
 			window 1m
+		}
+		# Back-office login, password-reset request and reset POSTs, against
+		# password guessing (PrestaShop itself never locks an account). PS 9
+		# serves them at /<folder>/login and /<folder>/index.php/login (the
+		# legacy ?controller=AdminLogin URL 308s there), so any POST whose path
+		# has one of these segments counts. The front-office login is
+		# /prihlasit-sa and the deploy probes only GET, so neither is touched.
+		# Per IP only: many IPs still get 30 guesses an hour each, so strong
+		# passwords (and a second factor, board item sec-2fa) stay the real guard.
+		zone bo_login_minute {
+			match {
+				method POST
+				path_regexp /(login|request-password-reset|reset-password)(/|$)
+			}
+			key {remote_host}
+			events 5
+			window 1m
+		}
+		zone bo_login_hour {
+			match {
+				method POST
+				path_regexp /(login|request-password-reset|reset-password)(/|$)
+			}
+			key {remote_host}
+			events 30
+			window 1h
 		}
 	}
 

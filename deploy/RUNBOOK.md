@@ -227,6 +227,19 @@ On a failure it records whether the compiled container named in the error is MIS
 
 **Verify:** `diagnose.sh` → back office login 200.
 
+## Back office login answers 429
+
+Caddy allows 5 back-office login POSTs a minute and 30 an hour per client IP (`bo_login` zones in the Caddyfile).
+Wrong passwords, "forgot password" requests and reset submits all count, and so does everyone behind one office IP.
+
+**Check:** who is posting: `grep '"method":"POST"' logs/caddy/access.log | grep -E '/(login|request-password-reset|reset-password)' | grep -o '"client_ip":"[^"]*"' | sort | uniq -c | sort -rn | head`.
+Your own IP near the top: you hit the limit. Other IPs: someone is guessing, and the limit is doing its job.
+
+**Fix:** wait (a minute, at most an hour). If you can't wait, `docker compose restart caddy` clears every counter, which
+takes the site down for a few seconds. Block a guessing IP as in [Site down or slow](#site-down-or-slow).
+
+**Verify:** the login form takes your password again.
+
 ## Containers down
 
 **Check:** `docker compose ps -a` and `docker compose logs --tail 50 <service>`.

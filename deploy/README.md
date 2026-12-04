@@ -26,7 +26,7 @@ A push-to-deploy setup for a single PrestaShop store on a Hetzner VPS.
 |------|------|
 | `Dockerfile` | Builds the production app image (CI only) |
 | `docker-compose.yml` | The VPS stack: caddy + app + mysql |
-| `Caddyfile` | Auto-HTTPS for www.adwear.sk, access log, filter rate limits |
+| `Caddyfile` | Auto-HTTPS for www.adwear.sk, access log, filter, form and BO-login rate limits |
 | `caddy/Dockerfile` | Caddy + the rate_limit plugin (built locally, loaded onto the VPS) |
 | `php-prod.ini` | Production PHP/OPcache tuning |
 | `.env.prod.example` | Template for the server's secrets file |
@@ -96,8 +96,13 @@ ssh deploy@<vps-ip>
 cd /opt/adwear
 # copy these from the repo: docker-compose.yml, Caddyfile, caddy/Dockerfile
 # (the deploy workflow does NOT sync them; after changing them, copy them over
-# by hand — write the Caddyfile in place, it is a single-file bind mount — and
-# run: docker compose up -d --no-deps --no-build caddy)
+# by hand). A Caddyfile change: diff the VPS copy against the repo first (it may
+# hold hand-added IP blocks, RUNBOOK "Site down or slow"), write it in place with
+# `cat > Caddyfile` (single-file bind mount: never mv or sed -i), then
+#   docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile
+#   docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+# `up -d` does not reload it. Only a new caddy image or compose change needs:
+#   docker compose up -d --no-deps --no-build caddy
 # The caddy image is NOT built on the VPS: compiling Caddy there fails (2 CPU /
 # 4 GB next to MySQL). Build it locally and load it over SSH:
 #   docker build -t adwear-caddy:latest deploy/caddy
