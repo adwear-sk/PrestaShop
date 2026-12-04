@@ -240,6 +240,12 @@ takes the site down for a few seconds. Block a guessing IP as in [Site down or s
 
 **Verify:** the login form takes your password again.
 
+## Editor "browse server" shows 404
+
+Intentional. The back office's bundled file manager (the image/link picker's browse button in the text editor) is
+blocked in the Caddyfile (`@fileManager`): nobody used it, and its scripts trust the old admin cookie alone. Upload
+product images on the product page; in CMS pages and descriptions insert images by URL.
+
 ## Containers down
 
 **Check:** `docker compose ps -a` and `docker compose logs --tail 50 <service>`.

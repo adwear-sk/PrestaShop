@@ -63,6 +63,15 @@ www.adwear.sk {
 	}
 	respond @repoFiles 404
 
+	# The back office's bundled file manager (Responsive FileManager, the
+	# editor's "browse server" popup). Nobody uses it, and its scripts trust
+	# the legacy admin cookie alone: a copied cookie opens it even after
+	# logout (board item sec-2fa, s10). Its PHP entry points 404, matched
+	# without naming the admin folder; the static plugin.min.js stays so the
+	# TinyMCE editor still loads.
+	@fileManager path_regexp ^/[^/]+/filemanager/.*\.php
+	respond @fileManager 404
+
 	# Faceted filters on the Home category count across the whole catalogue.
 	# On 2026-11-10 a scraper with rotating browser user agents walked random
 	# filter combinations there (~550/h) and filled every MySQL connection.

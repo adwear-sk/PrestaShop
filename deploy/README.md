@@ -26,7 +26,7 @@ A push-to-deploy setup for a single PrestaShop store on a Hetzner VPS.
 |------|------|
 | `Dockerfile` | Builds the production app image (CI only) |
 | `docker-compose.yml` | The VPS stack: caddy + app + mysql |
-| `Caddyfile` | Auto-HTTPS for www.adwear.sk, access log, filter, form and BO-login rate limits |
+| `Caddyfile` | Auto-HTTPS for www.adwear.sk, access log, filter, form and BO-login rate limits, BO file-manager block |
 | `caddy/Dockerfile` | Caddy + the rate_limit plugin (built locally, loaded onto the VPS) |
 | `php-prod.ini` | Production PHP/OPcache tuning |
 | `.env.prod.example` | Template for the server's secrets file |
