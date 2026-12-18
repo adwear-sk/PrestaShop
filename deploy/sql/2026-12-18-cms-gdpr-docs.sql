@@ -164,14 +164,15 @@ SET cl.content = '<p><strong>Zásady používania súborov cookies</strong></p>
 <div contenteditable="false"><hr /></div>
 <h2>Článok 2<br />Čo sú cookies</h2>
 <ol>
-<li><strong>Cookies</strong> sú malé textové súbory, ktoré webová stránka pri jej prehliadaní ukladá vo vašom počítači alebo mobilnom zariadení. Rozlišujeme:</li>
-</ol>
+<li><strong>Cookies</strong> sú malé textové súbory, ktoré webová stránka pri jej prehliadaní ukladá vo vašom počítači alebo mobilnom zariadení. Rozlišujeme:
 <ul>
 <li><strong>Relačné (dočasné):</strong> Vymažú sa hneď po zatvorení prehliadača.</li>
 <li><strong>Trvalé:</strong> Zostávajú v zariadení až do uplynutia ich platnosti alebo kým ich manuálne nevymažete.</li>
 <li><strong>Vlastné (First-party):</strong> Nastavujeme ich priamo my.</li>
 <li><strong>Tretích strán (Third-party):</strong> Nastavujú ich naši partneri (napr. Google, Facebook).</li>
 </ul>
+</li>
+</ol>
 <div contenteditable="false"><hr /></div>
 <h2>Článok 3<br />Prehľad používaných súborov cookies</h2>
 <p>V základnom nastavení (bez udelenia súhlasu s voliteľnými kategóriami) ukladá e-shop <a href="http://www.adwear.sk" target="_blank" rel="noopener">www.adwear.sk</a>  výlučne nasledujúce nevyhnutné vlastné súbory cookies:</p>
