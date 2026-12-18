@@ -90,12 +90,18 @@ test('consent: only necessary cookies before a choice, Reject keeps it that way'
   expect(foreign, 'requests to other hosts').toEqual([]);
 });
 
-test('consent: the footer link reopens the choice and Accept all grants it', async ({ page, context }) => {
+test('consent: the footer link and icon reopen the choice and Accept all grants it', async ({ page, context }) => {
   await page.goto('/');
   await page.locator('#cc-main .cm [data-role="necessary"]').click();
 
-  await page.locator('footer [data-cc="show-preferencesModal"]').click();
+  // The cookie icon in the footer corner opens the same choice as the text link
   const prefs = page.locator('#cc-main .pm');
+  await page.locator('footer .footer__cookie-icon[data-cc="show-preferencesModal"]').click();
+  await expect(prefs).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(prefs).toBeHidden();
+
+  await page.locator('footer [data-cc="show-preferencesModal"][data-cookie-policy]').click();
   await expect(prefs).toBeVisible();
   await expect(prefs.locator('.section__toggle').first()).toBeDisabled();
   await expectSameLook(prefs.locator('[data-role="all"]'), prefs.locator('[data-role="necessary"]'));
