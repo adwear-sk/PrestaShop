@@ -97,6 +97,13 @@ SET cl.content = REPLACE(cl.content, '<li>vzorovým formulárom, ktorý je <a hr
 WHERE cl.id_cms = 8 AND cl.link_rewrite = 'reklamacie-a-vratenie-tovaru'
   AND INSTR(cl.content COLLATE utf8mb4_bin, '<li>vzorovým formulárom, ktorý je <a href="/content/3-vseobecne-obchodne-podmienky">Prílohou č. 1 Všeobecných obchodných podmienok</a>.</li>') > 0;
 
+-- Returns page: point to the VOP in force, not the superseded 22. 10. 2026 version
+UPDATE ps_cms_lang cl
+JOIN ps_lang l ON l.id_lang = cl.id_lang AND l.iso_code = 'sk'
+SET cl.content = REPLACE(cl.content, '<strong>Všeobecných obchodných podmienkach</strong></a>, účinných od 22. 10. 2026.</p>', '<strong>Všeobecných obchodných podmienkach</strong></a> v platnom znení.</p>')
+WHERE cl.id_cms = 8 AND cl.link_rewrite = 'reklamacie-a-vratenie-tovaru'
+  AND INSTR(cl.content COLLATE utf8mb4_bin, '<strong>Všeobecných obchodných podmienkach</strong></a>, účinných od 22. 10. 2026.</p>') > 0;
+
 -- Privacy policy: „Právo namietať“ in bold (GDPR čl. 21 ods. 4); the company's text is unchanged
 UPDATE ps_cms_lang cl
 JOIN ps_lang l ON l.id_lang = cl.id_lang AND l.iso_code = 'sk'
