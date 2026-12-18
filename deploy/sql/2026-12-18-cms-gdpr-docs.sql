@@ -155,14 +155,16 @@ SET cl.content = '<p><strong>Zásady používania súborov cookies</strong></p>
 <p>Názov spoločnosti: <strong>adwear s. r. o.</strong><br />Adresa sídla: Staničná 659/7, 094 14 Sečovská Polianka<br />IČO: 56383410<br />V zastúpení: Štefan Ceľuch<br />Tel. č.:  0911771218<br />E – mail: info@adwear.sk</p>
 <p><strong>(</strong>ďalej len <strong>„Prevádzkovateľ“)</strong></p>
 <div contenteditable="false"><hr /></div>
-<h2>Článok 1<br />Právny základ používania cookies</h2>
+<h2>Článok 1</h2>
+<h3>Právny základ používania cookies</h3>
 <ol start="1">
 <li>V zmysle § 109 ods. 8 zákona č. 452/2021 Z. z. o elektronických komunikáciách je každý, kto ukladá alebo získava prístup k informáciám uloženým v koncovom zariadení užívateľa, na to oprávnený iba ak dotknutý užívateľ udelil preukázateľný súhlas. To nebráni technickému uloženiu údajov alebo prístupu k nim, ktorých jediným účelom je prenos alebo uľahčenie prenosu správy prostredníctvom siete, alebo ak je to bezpodmienečne potrebné na poskytnutie služby informačnej spoločnosti, ktorú užívateľ výslovne požaduje.</li>
 <li>Právnym základom spracúvania osobných údajov v prípade voliteľných cookies (analytických a marketingových) je váš súhlas v zmysle čl. 6 ods. 1 písm. a) Nariadenia GDPR.</li>
 <li>Pre nevyhnutné (technické) cookies je právnym základom oprávnený záujem Prevádzkovateľa v zmysle čl. 6 ods. 1 písm. f) Nariadenia GDPR na zabezpečení riadneho fungovania, nákupného procesu a bezpečnosti webovej stránky (súhlas sa v tomto prípade nevyžaduje).</li>
 </ol>
 <div contenteditable="false"><hr /></div>
-<h2>Článok 2<br />Čo sú cookies</h2>
+<h2>Článok 2</h2>
+<h3>Čo sú cookies</h3>
 <ol>
 <li><strong>Cookies</strong> sú malé textové súbory, ktoré webová stránka pri jej prehliadaní ukladá vo vašom počítači alebo mobilnom zariadení. Rozlišujeme:
 <ul>
@@ -174,18 +176,21 @@ SET cl.content = '<p><strong>Zásady používania súborov cookies</strong></p>
 </li>
 </ol>
 <div contenteditable="false"><hr /></div>
-<h2>Článok 3<br />Prehľad používaných súborov cookies</h2>
+<h2>Článok 3</h2>
+<h3>Prehľad používaných súborov cookies</h3>
 <p>V základnom nastavení (bez udelenia súhlasu s voliteľnými kategóriami) ukladá e-shop <a href="http://www.adwear.sk" target="_blank" rel="noopener">www.adwear.sk</a>  výlučne nasledujúce nevyhnutné vlastné súbory cookies:</p>
 <div class="table-responsive"><table class="table table-bordered"><thead><tr><th><strong>Názov súboru cookie</strong></th><th><strong>Poskytovateľ / Doména</strong></th><th><strong>Kategória</strong></th><th><strong>Účel</strong></th><th><strong>Doba platnosti</strong></th></tr></thead><tbody><tr><td data-label="Názov súboru cookie">cc_cookie</td><td data-label="Poskytovateľ / Doména">.www.adwear.sk (vlastné)</td><td data-label="Kategória">Nevyhnutné</td><td data-label="Účel">Ukladá stav a preferencie súhlasu používateľa s používaním súborov cookies (cookie lišta), čas udelenia súhlasu a zvolený jazyk.</td><td data-label="Doba platnosti">1 rok</td></tr><tr><td data-label="Názov súboru cookie">PHPSESSID</td><td data-label="Poskytovateľ / Doména">www.adwear.sk (vlastné)</td><td data-label="Kategória">Nevyhnutné</td><td data-label="Účel">Identifikuje aktuálnu reláciu (session) používateľa na serveri; nevyhnutné pre zachovanie stavu pri prechádzaní stránok e-shopu.</td><td data-label="Doba platnosti">cca 13 mesiacov (400 dní)</td></tr><tr><td data-label="Názov súboru cookie">PrestaShop-* (napr. PrestaShop-929a5fa...)</td><td data-label="Poskytovateľ / Doména">.www.adwear.sk (vlastné)</td><td data-label="Kategória">Nevyhnutné</td><td data-label="Účel">Technický súbor e-shopovej platformy PrestaShop, ktorý ukladá informácie o relácii zákazníka (obsah nákupného košíka, prihlásenie do účtu, zvolená mena a jazyk).</td><td data-label="Doba platnosti">20 – 21 dní</td></tr></tbody></table></div>
 <div contenteditable="false"><hr /></div>
-<h2>Článok 4<br />Správa súhlasov a nastavenia</h2>
+<h2>Článok 4</h2>
+<h3>Správa súhlasov a nastavenia</h3>
 <ol>
 <li>Pri prvej návšteve sa zobrazí <strong>cookie banner</strong>. Predvolene sú všetky voliteľné cookies vypnuté.</li>
 <li><strong>Udelenie súhlasu:</strong> Súhlas udeľujete aktívnym kliknutím na tlačidlo „Súhlasím“ alebo výberom konkrétnych kategórií.</li>
 <li><strong>Odvolanie súhlasu:</strong> Kedykoľvek môžete svoje preferencie zmeniť kliknutím na ikonu cookies v dolnom rohu stránky.</li>
 </ol>
 <div contenteditable="false"><hr /></div>
-<h2>Článok 5<br />Kontrola a mazanie cookies</h2>
+<h2>Článok 5</h2>
+<h3>Kontrola a mazanie cookies</h3>
 <p>Súbory cookies, ktoré už sú uložené v zariadení, môžete kedykoľvek vymazať v nastaveniach svojho webového prehliadača:</p>
 <ul>
 <li><a href="https://support.google.com/chrome/answer/95647?hl=sk" target="_blank" rel="noopener">Google Chrome</a></li>
@@ -195,10 +200,12 @@ SET cl.content = '<p><strong>Zásady používania súborov cookies</strong></p>
 </ul>
 <p>Podrobné návody nájdete na stránkach podpory jednotlivých prehliadačov alebo na aboutcookies.org.</p>
 <div contenteditable="false"><hr /></div>
-<h2>Článok 6<br />Hlavné cookies a cookies tretích strán</h2>
+<h2>Článok 6</h2>
+<h3>Hlavné cookies a cookies tretích strán</h3>
 <p>V prípade udelenia vášho súhlasu v príslušných kategóriách môžeme využívať služby partnerov ako Google (Analytics, Ads) a Meta (Facebook Pixel). Tieto tretie strany môžu spracúvať údaje podľa vlastných zásad ochrany súkromia. Odporúčame vám oboznámiť sa so zásadami týchto partnerov priamo v nastaveniach vášho používateľského účtu u daného poskytovateľa.</p>
 <div contenteditable="false"><hr /></div>
-<h2>Článok 7<br />Zmeny a kontakt</h2>
+<h2>Článok 7</h2>
+<h3>Zmeny a kontakt</h3>
 <p>Tieto zásady pravidelne aktualizujeme. Aktuálna verzia je vždy zverejnená na tejto stránke. V prípade otázok nás kontaktujte na e-maile: <strong>info@adwear.sk</strong>.</p>
 '
 WHERE cl.id_cms = 7 AND cl.link_rewrite = 'zasady-pouzivania-cookies'
