@@ -80,6 +80,12 @@
 # 15-minute budget, so it is done before the 04:00 Malfini run; also after the
 # backup.
 48 3 * * * flock -n /tmp/prune-history.lock /opt/adwear/prune-history.sh >> /opt/adwear/logs/cron-prune-history.log 2>&1
+#
+# prune-personal.sh deletes personal data after the periods the privacy policy
+# names (legal-audit, 2026-12-18): contact threads without an order 3 years,
+# sent-mail log 1 year, visit records with IP 14 days, withdrawal notices 3
+# years. Small tables; also after the backup.
+49 3 * * * flock -n /tmp/prune-personal.lock /opt/adwear/prune-personal.sh >> /opt/adwear/logs/cron-prune-personal.log 2>&1
 50 3 * * * cd /opt/adwear && docker compose exec -T -u www-data app find var/logs -name '*.log' -mtime +14 -delete >/dev/null 2>&1
 55 3 * * * find /opt/adwear/logs -name '*.log' -size +20M -exec truncate -s 0 {} \; >/dev/null 2>&1
 #
