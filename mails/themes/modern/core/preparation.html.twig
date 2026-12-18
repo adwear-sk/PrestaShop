@@ -90,6 +90,12 @@
                                           <div style="font-family:Open sans, arial, sans-serif;font-size:14px;line-height:25px;text-align:{{ align_left }};color:#363A41;">{{ 'We are currently processing your order with the reference [1]{order_name}[/1] from [1]{shop_name}[/1].'|trans({'[1]': '<span class="label">', '[/1]': '</span>'}, 'Emails.Body', locale)|raw }}</div>
                                         </td>
                                       </tr>
+                                      {# Adwear: the contract is concluded by accepting the order (VOP) #}
+                                      <tr>
+                                        <td align="{{ align_left }}" style="font-size:0px;padding:10px 25px;padding-top:0;word-break:break-word;">
+                                          <div style="font-family:Open sans, arial, sans-serif;font-size:14px;line-height:25px;text-align:{{ align_left }};color:#363A41;">Vašu objednávku sme prijali – kúpna zmluva je tým uzavretá. Obchodné podmienky, ktoré sa na ňu vzťahujú, ste dostali v prílohe potvrdenia objednávky.</div>
+                                        </td>
+                                      </tr>
                                     </tbody>
                                   </table>
                                 </td>
