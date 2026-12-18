@@ -4,7 +4,9 @@
 --         download block for the forms GDPR1 030a/b/c (original .docx files, served from
 --         modules/adwear_withdrawal/views/legal/);
 --   CMS 7 Zásady používania cookies = "GDPR1 031 Zásady používania súborov cookies".
--- The page text is the .docx text unchanged (checked word for word); the markup follows the VOP and the
+-- The page text is the .docx text unchanged (checked word for word) except the contact: the shop's
+-- obchod@adwear.sk and +421 947 948 180 replace info@adwear.sk and 0911771218 (owner 2026-12-18; the
+-- company is asked to change its documents the same way). The markup follows the VOP and the
 -- returns page: the document title is a bold subtitle line (the theme shows the CMS title as the page h1),
 -- a separator before each section, the controller block in one paragraph, and paragraphs typed as
 -- "- ..." / "1. ..." are real lists (the typed marker becomes the list marker).
@@ -19,7 +21,7 @@ JOIN ps_lang l ON l.id_lang = cl.id_lang AND l.iso_code = 'sk'
 SET cl.content = '<p><strong>Zásady spracovania osobných údajov a systém ochrany osobných údajov podľa nariadenia GDPR</strong></p>
 <p>vypracované v súlade s nariadením Európskeho parlamentu a Rady (EÚ) 2016/679 o ochrane fyzických osôb pri spracúvaní osobných údajov a o voľnom pohybe takýchto údajov v zmysle článku 13 a 14 Nariadenia (ďalej len <strong>„GDPR“</strong>)  a zákonom č. 18/2018 Z. z. o ochrane osobných údajov (ďalej len <strong>„Zákon o ochrane osobných údajov“</strong>)</p>
 <h3>Prevádzkovateľ:</h3>
-<p>Názov spoločnosti: adwear s. r. o.<br />Adresa sídla: Staničná 659/7, 094 14 Sečovská Polianka<br />IČO: 56383410<br />V zastúpení: Štefan Ceľuch<br />Tel. č.:  0911771218<br />E – mail: info@adwear.sk</p>
+<p>Názov spoločnosti: adwear s. r. o.<br />Adresa sídla: Staničná 659/7, 094 14 Sečovská Polianka<br />IČO: 56383410<br />V zastúpení: Štefan Ceľuch<br />Tel. č.:  +421 947 948 180<br />E – mail: obchod@adwear.sk</p>
 <p>(ďalej len ako „<strong>Prevádzkovateľ</strong>“)</p>
 <p>Prevádzkovateľ nemá povinnosť vymenovať/určiť  Zodpovednú Osobu.</p>
 <div contenteditable="false"><hr /></div>
@@ -131,8 +133,8 @@ SET cl.content = '<p><strong>Zásady spracovania osobných údajov a systém oc
 <div contenteditable="false"><hr /></div>
 <h2>Ako môžete tieto práva vykonávať?</h2>
 <p>S Vašou žiadosťou sa môžete na nás obrátiť niektorým z týchto spôsobov:</p>
-<p>mailom: info@adwear.sk</p>
-<p>telefonicky: 0911771218</p>
+<p>mailom: obchod@adwear.sk</p>
+<p>telefonicky: +421 947 948 180</p>
 <p>alebo poštou na korešpondenčnú adresu: Staničná 659/7, 094 14 Sečovská Polianka</p>
 <p>Tieto Zásady ochrany osobných údajov nadobúdajú platnosť a účinnosť ich zverejnením na Webovom sídle.</p>
 <div contenteditable="false"><hr /></div>
@@ -152,7 +154,7 @@ JOIN ps_lang l ON l.id_lang = cl.id_lang AND l.iso_code = 'sk'
 SET cl.content = '<p><strong>Zásady používania súborov cookies</strong></p>
 <p>v zmysle zákona č. 452/2021 Z. z. o elektronických komunikáciách, Nariadenia Európskeho parlamentu a Rady (EÚ) 2016/679 z 27. apríla 2016 o ochrane fyzických osôb pri spracúvaní osobných údajov a o voľnom pohybe takýchto údajov, ktorým sa zrušuje smernica 95/46/ES (ďalej len „Nariadenie“).</p>
 <h3>Prevádzkovateľ:</h3>
-<p>Názov spoločnosti: <strong>adwear s. r. o.</strong><br />Adresa sídla: Staničná 659/7, 094 14 Sečovská Polianka<br />IČO: 56383410<br />V zastúpení: Štefan Ceľuch<br />Tel. č.:  0911771218<br />E – mail: info@adwear.sk</p>
+<p>Názov spoločnosti: <strong>adwear s. r. o.</strong><br />Adresa sídla: Staničná 659/7, 094 14 Sečovská Polianka<br />IČO: 56383410<br />V zastúpení: Štefan Ceľuch<br />Tel. č.:  +421 947 948 180<br />E – mail: obchod@adwear.sk</p>
 <p><strong>(</strong>ďalej len <strong>„Prevádzkovateľ“)</strong></p>
 <div contenteditable="false"><hr /></div>
 <h2>Článok 1</h2>
@@ -206,7 +208,7 @@ SET cl.content = '<p><strong>Zásady používania súborov cookies</strong></p>
 <div contenteditable="false"><hr /></div>
 <h2>Článok 7</h2>
 <h3>Zmeny a kontakt</h3>
-<p>Tieto zásady pravidelne aktualizujeme. Aktuálna verzia je vždy zverejnená na tejto stránke. V prípade otázok nás kontaktujte na e-maile: <strong>info@adwear.sk</strong>.</p>
+<p>Tieto zásady pravidelne aktualizujeme. Aktuálna verzia je vždy zverejnená na tejto stránke. V prípade otázok nás kontaktujte na e-maile: <strong>obchod@adwear.sk</strong>.</p>
 '
 WHERE cl.id_cms = 7 AND cl.link_rewrite = 'zasady-pouzivania-cookies'
   AND INSTR(cl.content COLLATE utf8mb4_bin, '<p><strong>Zásady používania súborov cookies</strong></p>') = 0;
