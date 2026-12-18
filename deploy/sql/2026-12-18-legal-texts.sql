@@ -109,21 +109,27 @@ UPDATE ps_cms_lang cl
 JOIN ps_lang l ON l.id_lang = cl.id_lang AND l.iso_code = 'sk'
 SET cl.content = REPLACE(cl.content, '<h3>Právo namietať</h3>
 <p>Máte právo namietať, že spracúvame Vaše osobné údaje. Ak Vaše osobné údaje spracúvame v nasledovných prípadoch:</p>
-<p>- z dôvodu nášho oprávneného záujmu,</p>
-<p>- vytvárania zákazníckeho profilu,</p>
-<p>- môžete namietať ich spracúvanie, ak máte na to osobné dôvody.</p>
+<ul>
+<li>z dôvodu nášho oprávneného záujmu,</li>
+<li>vytvárania zákazníckeho profilu,</li>
+<li>môžete namietať ich spracúvanie, ak máte na to osobné dôvody.</li>
+</ul>
 ', '<h3>Právo namietať</h3>
 <p><strong>Máte právo namietať, že spracúvame Vaše osobné údaje. Ak Vaše osobné údaje spracúvame v nasledovných prípadoch:</strong></p>
-<p><strong>- z dôvodu nášho oprávneného záujmu,</strong></p>
-<p><strong>- vytvárania zákazníckeho profilu,</strong></p>
-<p><strong>- môžete namietať ich spracúvanie, ak máte na to osobné dôvody.</strong></p>
+<ul>
+<li><strong>z dôvodu nášho oprávneného záujmu,</strong></li>
+<li><strong>vytvárania zákazníckeho profilu,</strong></li>
+<li><strong>môžete namietať ich spracúvanie, ak máte na to osobné dôvody.</strong></li>
+</ul>
 ')
 WHERE cl.id_cms = 6 AND cl.link_rewrite = 'zasady-ochrany-osobnych-udajov'
   AND INSTR(cl.content COLLATE utf8mb4_bin, '<h3>Právo namietať</h3>
 <p>Máte právo namietať, že spracúvame Vaše osobné údaje. Ak Vaše osobné údaje spracúvame v nasledovných prípadoch:</p>
-<p>- z dôvodu nášho oprávneného záujmu,</p>
-<p>- vytvárania zákazníckeho profilu,</p>
-<p>- môžete namietať ich spracúvanie, ak máte na to osobné dôvody.</p>
+<ul>
+<li>z dôvodu nášho oprávneného záujmu,</li>
+<li>vytvárania zákazníckeho profilu,</li>
+<li>môžete namietať ich spracúvanie, ak máte na to osobné dôvody.</li>
+</ul>
 ') > 0;
 
 -- Newsletter note (NW_CONDITIONS)
