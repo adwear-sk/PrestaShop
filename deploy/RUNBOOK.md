@@ -126,7 +126,7 @@ container was compiled while the database was down, **without any module**.
 **Check:**
 - `diagnose.sh` names the stale marker and shows whether `adwear:malfini` / `adwear:anda` have commands.
 - The cron log of the job: `tail -n 30 logs/cron-stock.log` (or `cron-products`, `cron-prices`, `cron-anda-stock`,
-  `cron-anda-products`, `cron-catalog-apply`, `cron-prune-history`).
+  `cron-anda-products`, `cron-catalog-apply`, `cron-prune-history`, `cron-prune-personal`).
 
 **Fix: "no commands" (container compiled without modules).** Check `diagnose.sh` first: MySQL must answer. Then:
 ```

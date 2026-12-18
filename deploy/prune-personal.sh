@@ -52,9 +52,9 @@ has_table() {
   [ -n "$(sql "SHOW TABLES LIKE '$P$1';")" ]
 }
 
-THREAD_WHERE="t.id_order = 0 AND t.date_upd < DATE_SUB(NOW(), INTERVAL $KEEP_CONTACT_DAYS DAY)"
+THREAD_WHERE="IFNULL(t.id_order, 0) = 0 AND t.date_upd < DATE_SUB(NOW(), INTERVAL $KEEP_CONTACT_DAYS DAY)"
 # Same rule without the alias: a single-table DELETE ... LIMIT takes no alias.
-THREAD_WHERE_BARE="id_order = 0 AND date_upd < DATE_SUB(NOW(), INTERVAL $KEEP_CONTACT_DAYS DAY)"
+THREAD_WHERE_BARE="IFNULL(id_order, 0) = 0 AND date_upd < DATE_SUB(NOW(), INTERVAL $KEEP_CONTACT_DAYS DAY)"
 MAIL_WHERE="date_add < DATE_SUB(NOW(), INTERVAL $KEEP_MAIL_DAYS DAY)"
 VISIT_WHERE="date_add < DATE_SUB(NOW(), INTERVAL $KEEP_VISIT_DAYS DAY)"
 NOTICE_WHERE="date_add < DATE_SUB(NOW(), INTERVAL $KEEP_WITHDRAWAL_DAYS DAY)"
@@ -91,34 +91,47 @@ batched_delete() {
 # name; anything that is not a plain file name is skipped. Children go through a
 # join on a LIMITed derived table (MySQL refuses LIMIT inside IN), parents after.
 sql "SELECT m.file_name FROM \`${P}customer_message\` m JOIN \`${P}customer_thread\` t USING (id_customer_thread) WHERE $THREAD_WHERE AND m.file_name <> '';" |
-  while read -r f; do
+  while IFS= read -r f; do
+    # docker exec passes argv without a shell; only path tricks need blocking.
     case "$f" in
-      *[!A-Za-z0-9._-]*|.*|'') continue ;;
+      ''|.|..|*/*) echo "  skipped attachment name: $f"; continue ;;
     esac
     docker compose exec -T -u www-data app rm -f "upload/$f" </dev/null
   done
-while :; do
-  n="$(sql "DELETE m FROM \`${P}customer_message\` m JOIN (SELECT t.id_customer_thread FROM \`${P}customer_thread\` t WHERE $THREAD_WHERE LIMIT $BATCH) x USING (id_customer_thread); SELECT ROW_COUNT();")"
-  [ "${n:-0}" -eq 0 ] && break
-done
-threads="$(batched_delete "${P}customer_thread" "$THREAD_WHERE_BARE")"
+# One connection per batch: pick the ids into a temporary table, delete the
+# children of exactly those ids, then the ids themselves.
+batched_parent_delete() {
+  local parent="$1" key="$2" where="$3" total=0 n
+  shift 3
+  local children=("$@") stmt
+  while :; do
+    stmt="CREATE TEMPORARY TABLE ids (id INT UNSIGNED PRIMARY KEY) SELECT $key AS id FROM \`$parent\` WHERE $where LIMIT $BATCH;"
+    for c in "${children[@]}"; do
+      stmt="$stmt DELETE c FROM \`$c\` c JOIN ids ON ids.id = c.$key;"
+    done
+    stmt="$stmt DELETE p FROM \`$parent\` p JOIN ids ON ids.id = p.$key; SELECT ROW_COUNT();"
+    n="$(sql "$stmt")"
+    n="${n:-0}"
+    total=$((total + n))
+    [ "$n" -lt "$BATCH" ] && break
+  done
+  echo "$total"
+}
+
+threads="$(batched_parent_delete "${P}customer_thread" id_customer_thread "$THREAD_WHERE_BARE" "${P}customer_message")"
 
 mails="$(batched_delete "${P}mail" "$MAIL_WHERE")"
 
-# Visits: sources and pages hang off the connection id; children first.
-for child in connections_source connections_page; do
-  while :; do
-    n="$(sql "DELETE c FROM \`${P}$child\` c JOIN (SELECT id_connections FROM \`${P}connections\` WHERE $VISIT_WHERE LIMIT $BATCH) x USING (id_connections); SELECT ROW_COUNT();")"
-    [ "${n:-0}" -eq 0 ] && break
-  done
-done
-visits="$(batched_delete "${P}connections" "$VISIT_WHERE")"
+# Visits: sources and pages hang off the connection id.
+visits="$(batched_parent_delete "${P}connections" id_connections "$VISIT_WHERE" "${P}connections_source" "${P}connections_page")"
 
 notices=0
 if [ "$has_notice" -eq 1 ]; then
   notices="$(batched_delete "${P}adwear_withdrawal_notice" "$NOTICE_WHERE")"
 fi
 
+# healthcheck/diagnose read this marker: a run that keeps failing never touches it.
+touch "$APP_DIR/logs/.ok-prune-personal"
 echo "[$(date -u '+%F %T')] personal data pruned: contact threads -$threads (keep ${KEEP_CONTACT_DAYS}d)," \
      "${P}mail -$mails (keep ${KEEP_MAIL_DAYS}d), ${P}connections -$visits (keep ${KEEP_VISIT_DAYS}d)," \
      "withdrawal notices -$notices (keep ${KEEP_WITHDRAWAL_DAYS}d)"

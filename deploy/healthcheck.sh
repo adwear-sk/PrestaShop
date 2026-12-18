@@ -296,6 +296,7 @@ check_marker sync-anda-products "$DAILY_MAX_AGE"
 check_marker canis-fetch "$DAILY_MAX_AGE"
 check_marker canis-sync "$DAILY_MAX_AGE"
 check_marker prune-history "$DAILY_MAX_AGE"
+check_marker prune-personal "$DAILY_MAX_AGE"
 check_marker catalog-apply "$DAILY_MAX_AGE"
 check_marker sitemap "$DAILY_MAX_AGE"
 check_mysql

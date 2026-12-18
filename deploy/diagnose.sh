@@ -198,7 +198,7 @@ fi
 
 head_ "Syncs and nightly jobs (logs/.ok-* markers)"
 now=$(date +%s)
-for m in sync-stock:4 sync-anda-stock:4 sync-products:26 sync-prices:26 sync-anda-products:26 catalog-apply:26 prune-history:26 sitemap:26; do
+for m in sync-stock:4 sync-anda-stock:4 sync-products:26 sync-prices:26 sync-anda-products:26 catalog-apply:26 prune-history:26 prune-personal:26 sitemap:26; do
   name=${m%%:*}; max_h=${m##*:}; f=logs/.ok-$name
   card='Sync stale'; [ "$name" = sitemap ] && card='Sitemap missing'
   if [ ! -e "$f" ]; then bad "$name: no marker yet  → card '$card'"; continue; fi
