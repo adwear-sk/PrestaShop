@@ -15,6 +15,7 @@ export type Buyable = {
 
 export type Fixtures = {
   simple: Buyable;
+  plain: Buyable; // no combinations at all: the cart row has id_product_attribute 0
   moq: Buyable;
   step: Buyable;
   facetCategory: { idCategory: number; linkRewrite: string; products: number };

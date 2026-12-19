@@ -46,6 +46,9 @@ export default async function globalSetup(): Promise<void> {
   const fixtures: Fixtures = {
     simple: await buyable('simple',
       `${MINIMAL} = 1 AND st.id_product IS NULL AND sa.quantity >= 10`),
+    plain: await buyable('without combinations',
+      `NOT EXISTS (SELECT 1 FROM ps_product_attribute pa WHERE pa.id_product = ps.id_product)
+       AND ${MINIMAL} = 1 AND st.id_product IS NULL AND sa.quantity >= 10`),
     moq: await buyable('MOQ',
       `${MINIMAL} > 1 AND st.id_product IS NULL AND sa.quantity >= 2 * ${MINIMAL}`),
     step: await buyable('step', 'st.id_product IS NOT NULL AND sa.quantity >= 3 * st.quantity_step'),
@@ -76,6 +79,6 @@ export default async function globalSetup(): Promise<void> {
   await clearMails();
   mkdirSync('.state', { recursive: true });
   writeFileSync(FIXTURES_FILE, JSON.stringify(fixtures, null, 2));
-  console.log(`fixtures: simple #${fixtures.simple.idProduct}, MOQ #${fixtures.moq.idProduct} (min ${fixtures.moq.minimal}),`
+  console.log(`fixtures: simple #${fixtures.simple.idProduct}, plain #${fixtures.plain.idProduct}, MOQ #${fixtures.moq.idProduct} (min ${fixtures.moq.minimal}),`
     + ` step #${fixtures.step.idProduct} (step ${fixtures.step.step}), facets in category #${fixtures.facetCategory.idCategory}`);
 }

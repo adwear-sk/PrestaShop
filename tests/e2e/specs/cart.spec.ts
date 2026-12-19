@@ -8,6 +8,12 @@ test('simple product: adds one piece', async ({ page, fx }) => {
   expect(await cartQuantity(page, fx.simple.idProduct)).toBe(1);
 });
 
+test('product without combinations: adds one piece', async ({ page, fx }) => {
+  await openProduct(page, fx.plain);
+  expect(await addToCart(page)).toBe(1);
+  expect(await cartQuantity(page, fx.plain.idProduct)).toBe(1);
+});
+
 test('MOQ product: starts at the minimum and never lands below it', async ({ page, fx }) => {
   const min = fx.moq.minimal;
   const qty = await openProduct(page, fx.moq);
