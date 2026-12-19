@@ -55,7 +55,7 @@ recovery codes stored outside the PC (Bitwarden + the sealed paper sheet, see *B
 | `SSH_HOST`, `SSH_USER` | GitHub secret in all 15 repos | deploy workflows | — (IP + `deploy`) | as above |
 | `ADMIN_FOLDER` (back-office path) | GitHub secret in `PrestaShop` only; baked into the image | the image build | `Adwear BO` | 2026-11-17 |
 | Owner's SSH key | the PC `~/.ssh`; public half in `authorized_keys` | the owner, scripts on the PC | private key not stored; the PC backup | — |
-| ghcr pull token (PAT, `read:packages`) | VPS `~/.docker/config.json` (base64, not encrypted) | `docker compose pull` on the VPS | `GitHub ghcr PAT` | 2026-06-04, **expiry unknown** |
+| ghcr pull token (PAT, `read:packages`) | VPS `~/.docker/config.json` (base64, not encrypted) | `docker compose pull` on the VPS | `GitHub ghcr PAT` | 2026-06-04, no expiry (checked 2026-12-19) |
 | `DB_ROOT_PASSWD` | VPS `.env` → MySQL container env | MySQL, RUNBOOK commands (`$MYSQL_ROOT_PASSWORD`) | `Adwear DB` | at install |
 | `DB_USER` / `DB_PASSWD` | VPS `.env` → app + MySQL env; `parameters.php` `database_password` | the shop | `Adwear DB` | at install |
 | `secret`, `cookie_key`, `cookie_iv`, `new_cookie_key` | `parameters.php` | the shop (session cookies, tokens) | `Adwear parameters.php` | at install |
