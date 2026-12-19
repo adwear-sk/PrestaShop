@@ -32,6 +32,10 @@
 #     shows only in the back office logs, and nobody misses an order mail.
 #     PrestaShopLogger stores each distinct message once, so the same error after
 #     a recovery leaves no new row; the hourly connect covers the network side.
+#   - shop integrity (integrity.sh): self-parented tabs/categories, foreign keys,
+#     lost AUTO_INCREMENTs, debug mode; and new request/php CRITICAL errors in the PHP log. On
+#     2026-12-04 a stray foreign.php run killed the BO after login and add-to-cart
+#     for products without combinations, with the login page still at 200.
 #
 # Output goes to logs/cron-healthcheck.log. Failures are logged on every run so
 # an ongoing outage is visible in the tail; recoveries are logged once.
@@ -64,6 +68,7 @@ DAILY_MAX_AGE=$((26 * 3600))     # products and prices run once a day
 CONN_ALERT="${CONN_ALERT:-70}"   # of max_connections 80 (release.sh)
 CONN_OK="${CONN_OK:-60}"         # recovers below this
 KILLED_ALERT="${KILLED_ALERT:-3}" # queries killed at 120 s between two runs
+SHOP_TZ="${SHOP_TZ:-Europe/Paris}" # PS_TIMEZONE: names the PHP log files
 
 cd "$STACK_DIR" || exit 1
 
@@ -208,6 +213,48 @@ sql() {
 
 smtp_reachable() { timeout 10 bash -c "</dev/tcp/$1/$2" 2>/dev/null; }
 
+# Self-parented tabs/categories, foreign keys, lost AUTO_INCREMENTs and debug mode
+# (integrity.sh, shared with release.sh). On 2026-12-04 the BO died after login and
+# add-to-cart refused products without combinations, all with the login page at 200.
+check_integrity() {
+  local out rc
+  out=$(bash "$STACK_DIR/integrity.sh" 2>&1); rc=$?
+  case $rc in
+    0) track integrity ok "shop integrity checks pass" ;;
+    1) track integrity fail "$(printf '%s' "$out" | sed 's/^integrity: //' | paste -sd ';' -)" ;;
+    *) log "WARN integrity check could not run: $out" ;;
+  esac
+}
+
+# New CRITICAL lines (request.* = uncaught exceptions, php.* = fatals such as out of
+# memory) in today's PHP log: a BO page can 500 for every employee while the login
+# page answers 200. console.CRITICAL is left out (cron failures have their markers).
+# Alerts with the exception class only; the lines themselves hold URLs with the
+# admin folder. Monolog names the file by the shop's timezone, not the container's UTC.
+check_php_log() {
+  local file="$STACK_DIR/logs/.healthcheck.php-critical-count" day now count pday pcount cls
+  day=$(TZ="$SHOP_TZ" date +%Y-%m-%d)
+  now=$(timeout 30 docker compose exec -T app sh -c \
+    'f=var/logs/prod-$1.log
+     n=$(grep -cE "(request|php)\.CRITICAL" "$f" 2>/dev/null); echo "${n:-0}"
+     grep -E "(request|php)\.CRITICAL" "$f" 2>/dev/null | tail -n 1 \
+       | grep -oE "\[object\] \([A-Za-z0-9\\\\]+|Uncaught PHP Exception [A-Za-z0-9\\\\]+" | head -n 1 \
+       | sed "s/.*[ (\\\\]//"' sh "$day" 2>/dev/null | tr -d '\r')
+  count=$(printf '%s\n' "$now" | head -n 1)
+  cls=$(printf '%s\n' "$now" | sed -n 2p)
+  case $count in ''|*[!0-9]*) return 0 ;; esac   # app down: the HTTP check reports it
+  if [ ! -r "$file" ]; then printf '%s %s\n' "$day" "$count" > "$file"; return 0; fi
+  read -r pday pcount < "$file"
+  [ "$pday" = "$day" ] || pcount=0
+  case $pcount in ''|*[!0-9]*) pcount=0 ;; esac
+  printf '%s %s\n' "$day" "$count" > "$file"
+  if [ "$count" -gt "$pcount" ]; then
+    track php-critical fail "$((count - pcount)) new CRITICAL error(s) in the PHP log (last: ${cls:-unknown})"
+  else
+    track php-critical ok "no new CRITICAL errors in the PHP log"
+  fi
+}
+
 check_mail() {
   local prefix rows method server port failing
   prefix=$(sed -n 's/^DB_PREFIX=//p' .env 2>/dev/null | tail -1)
@@ -272,7 +319,7 @@ admin_dir() {
 diagnose() {
   local line container
   line=$(docker compose exec -T app sh -c \
-    "grep CRITICAL var/logs/prod-\$(date +%Y-%m-%d).log 2>/dev/null | tail -1" 2>/dev/null)
+    "grep CRITICAL var/logs/prod-$(TZ="$SHOP_TZ" date +%Y-%m-%d).log 2>/dev/null | tail -1" 2>/dev/null)
   [ -z "$line" ] && { log "  diag: no CRITICAL in today's prod log"; return; }
 
   container=$(printf '%s' "$line" | grep -o 'Container[A-Za-z0-9]\{6,\}' | head -1)
@@ -301,6 +348,8 @@ check_marker catalog-apply "$DAILY_MAX_AGE"
 check_marker sitemap "$DAILY_MAX_AGE"
 check_mysql
 check_mail
+check_integrity
+check_php_log
 
 ADMIN_DIR=$(admin_dir)
 if [ -z "$ADMIN_DIR" ]; then

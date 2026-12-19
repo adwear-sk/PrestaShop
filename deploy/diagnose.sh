@@ -221,6 +221,14 @@ else
   if [ "$age_h" -gt 26 ]; then bad "newest DB dump is ${age_h} h old  → card 'Data loss'"; else ok "newest DB dump ${age_h} h old ($(du -h "$b" | cut -f1))"; fi
 fi
 
+head_ "Integrity"
+out=$(bash ./integrity.sh 2>&1); rc=$?
+case $rc in
+  0) ok "no self-parented tabs/categories, no foreign keys, AUTO_INCREMENTs intact, debug mode off" ;;
+  1) while IFS= read -r line; do bad "${line#integrity: }  → card 'Integrity alert'"; done <<< "$out" ;;
+  *) bad "integrity check could not run: $out  → card 'Integrity alert'" ;;
+esac
+
 head_ "Healthcheck (every 5 min)"
 failing=$(grep -l '^fail$' logs/.healthcheck.* 2>/dev/null | sed 's#.*/\.healthcheck\.##' | tr '\n' ' ')
 if [ -n "$failing" ]; then bad "failing now: $failing (see the log tail)"; else ok "no check failing"; fi

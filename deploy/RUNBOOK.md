@@ -39,6 +39,7 @@ ssh adwear /opt/adwear/diagnose.sh
 | `max_execution_time` not 120000, updates wait for a reboot | [After a reboot](#after-a-reboot) |
 | no recent DB dump, or data is gone | [Data loss](#data-loss) |
 | category page `/1002-vetrovky` 404 | [Pages 404](#pages-404) |
+| an `Integrity` line (self-parented rows, foreign keys, AUTO_INCREMENT, debug mode), new CRITICAL errors in the PHP log | [Integrity alert](#integrity-alert) |
 | it started right after a deploy | [Bad deploy](#bad-deploy) |
 
 Every card follows the same order: **check → fix → verify → aftercare.** Aftercare always ends the same way:
@@ -230,6 +231,41 @@ On a failure it records whether the compiled container named in the error is MIS
 
 **Verify:** `diagnose.sh` → back office login 200.
 
+## Integrity alert
+
+Past case: 2026-12-04, `tools/foreignkeyGenerator/foreign.php` ran on prod (an exposure probe requested it). The root
+tabs became their own parents, so every back office page after login died out of memory in `Tab.php`, while the login
+page and every deploy probe stayed at 200. The same run added 138 foreign keys (add-to-cart then refused every
+product without combinations), stripped AUTO_INCREMENT from 9 primary keys and self-parented the root category.
+Repaired 2026-12-19 (board item `ops-bo-tab-loop`).
+
+`integrity.sh` (run by `healthcheck.sh`, `release.sh` after every deploy, and `diagnose.sh`) prints one line per
+problem; healthcheck also flags new `request.CRITICAL` lines in the PHP log.
+
+**Check:** `/opt/adwear/integrity.sh` and, for a CRITICAL alert, the last lines of today's log:
+`docker compose exec -T app sh -c "grep -E '(request|php).CRITICAL' var/logs/prod-$(TZ=Europe/Paris date +%F).log | tail -n 3" | sed -E 's#/admin[^ /"]*#/ADMIN#g'`
+(log files are named by the shop's timezone, Europe/Paris, not the server's UTC)
+
+**Fix:**
+- *Self-parented `ps_tab` rows* (BO 500 after login, out of memory in `Tab.php`): top-level tabs belong at
+  `id_parent` 0. `SELECT id_tab, class_name FROM ps_tab WHERE id_tab = id_parent;`, then
+  `UPDATE ps_tab SET id_parent = 0 WHERE id_tab = id_parent;` and `release.sh module adwear_bo2fa` for the cache.
+- *Self-parented root category / CMS category, or not exactly one root:* `id_parent` of category 1 and CMS
+  category 1 is 0; then rebuild the tree with
+  `docker compose exec -T -u www-data app php -r 'require "config/config.inc.php"; Category::regenerateEntireNtree();'`.
+- *Unnamed (`_ibfk_`) foreign keys or a primary key without AUTO_INCREMENT:* something ran DDL on the shop's schema.
+  (A module of ours that really needs a foreign key gives it a name; Doctrine's `FK_<hash>` names are not counted.) Don't patch single
+  tables: dump the schema (`mysqldump --no-data`), compare it with a local pre-incident clone and repair it the way
+  `ops-bo-tab-loop` did (a rehearsed one-off on a copy DB first). Find the writer before anything else.
+- *Debug mode on:* someone pressed "enable debug mode" on a 500 page or in Performance (which can also write a
+  cookie condition instead of `true`, and `config/defines_custom.inc.php` wins when it has the define).
+  `docker compose exec -T -u www-data app sed -i -E "s/define\('_PS_MODE_DEV_', .*\);/define('_PS_MODE_DEV_', false);/" config/defines.inc.php`
+  (and the same for `defines_custom.inc.php` if it exists).
+- *A new CRITICAL error:* the exception class names the cause. `OutOfMemoryError` in `Tab.php` = self-parented tabs
+  above; a missing compiled container = [Back office 500, shop works](#back-office-500-shop-works).
+
+**Verify:** `integrity.sh` exits 0 with no output; the back office dashboard opens.
+
 ## Back office login answers 429
 
 Caddy allows 5 back-office login POSTs a minute and 30 an hour per client IP (`bo_login` zones in the Caddyfile).
@@ -317,6 +353,9 @@ are already on the server when it fails, so re-run the same command over SSH onc
 - `… still held after 60 min`: malfini_api waits for its price sync. Re-run after it (`logs/cron-prices.log`).
 - `probe: front page is not 200` / `probe: BO login is not 200`: see [Site down or slow](#site-down-or-slow) or
   [Back office 500, shop works](#back-office-500-shop-works), then re-run.
+- `probe: integrity check failed` (main, module or theme run; the image deploy probes too since 2026-12-19): the
+  release itself is done and the damage is in the database, so **don't roll back** (a rollback probes the same DB and
+  goes red again). Follow the lines above it in [Integrity alert](#integrity-alert), then re-run.
 - `moved-aside cache not fully deleted`: harmless once, the next run sweeps it. If it repeats,
   `docker compose exec -T app du -sh var/cache/*` and delete the `*.old-*` dirs by hand.
 

@@ -3,7 +3,8 @@
 # The deploy workflow and rollbacks both go through here, so a rollback can never
 # skip the post-steps (.htaccess, robots.txt, translations, mails, cache, crontab).
 #
-#   release.sh <image>      deploy that image, e.g. ghcr.io/adwear-sk/prestashop:<sha>
+#   release.sh <image>      deploy that image, e.g. ghcr.io/adwear-sk/prestashop:<sha>,
+#                           then probe front + BO login + integrity.sh
 #   release.sh rollback     go back to the image released before the current one
 #                           (a second rollback returns to where you started; for an
 #                           older image pass it explicitly: `release.sh list`)
@@ -12,7 +13,7 @@
 #                           post-steps of a module deploy, after its files were
 #                           rsynced: restart app, clear caches, run the module's
 #                           pending upgrade, clear Smarty/CCC, probe front + BO
-#                           login; holds lock-file (a cron's flock) throughout
+#                           login + integrity.sh; holds lock-file (a cron's flock) throughout
 #   release.sh theme        post-steps of a theme deploy: translations, Smarty, CCC
 #
 # The image is pinned in .env as APP_IMAGE, so a later `docker compose up` keeps it.
@@ -186,6 +187,20 @@ probe() {
     done
   done
   echo "probe: front page and BO login answer 200"
+  # Damage that leaves both at 200 (integrity.sh): on 2026-12-04 the BO died right
+  # after login and every deploy that day stayed green.
+  # "Could not check" (exit 2) only warns: a deploy must not go red for that alone.
+  rc=0
+  integrity=$(bash "$(dirname "$self")/integrity.sh" 2>&1) || rc=$?
+  case $rc in
+    0) echo "probe: integrity checks pass" ;;
+    1)
+      printf '%s\n' "$integrity" >&2
+      echo "probe: integrity check failed (deploy/RUNBOOK.md § Integrity alert)" >&2
+      return 1
+      ;;
+    *) echo "WARNING: integrity check did not run: $integrity" ;;
+  esac
 }
 
 case "${1:-}" in
@@ -376,7 +391,7 @@ docker compose exec -T -u www-data app php -r "require '/var/www/html/config/con
 docker compose exec -T -u www-data app php -r "require '/var/www/html/config/config.inc.php'; exit(Tools::generateRobotsFile(true) ? 0 : 1);" || echo "WARNING: robots.txt generation failed"
 # scp does not preserve the exec bit, and the crons call these
 # scripts directly.
-chmod +x /opt/adwear/prune-logs.sh /opt/adwear/prune-visitors.sh /opt/adwear/prune-history.sh /opt/adwear/prune-personal.sh /opt/adwear/healthcheck.sh /opt/adwear/backup.sh /opt/adwear/mysql-weekly.sh /opt/adwear/diagnose.sh /opt/adwear/sitemap.sh
+chmod +x /opt/adwear/prune-logs.sh /opt/adwear/prune-visitors.sh /opt/adwear/prune-history.sh /opt/adwear/prune-personal.sh /opt/adwear/healthcheck.sh /opt/adwear/backup.sh /opt/adwear/mysql-weekly.sh /opt/adwear/diagnose.sh /opt/adwear/sitemap.sh /opt/adwear/integrity.sh
 # The XML sitemap is in the same ephemeral layer. sitemap.sh rebuilds it and
 # then robots.txt again, now with its Sitemap: line. Non-fatal: without it the
 # shop still works, robots.txt from the step above stays, and healthcheck.sh
@@ -385,4 +400,5 @@ flock -w 120 /tmp/sitemap.lock /opt/adwear/sitemap.sh >> logs/cron-sitemap.log 2
 # Install the git-managed cron schedule (deploy/crontab).
 crontab /opt/adwear/crontab
 
+probe
 echo "released: $image"
