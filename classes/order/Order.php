@@ -233,10 +233,6 @@ class OrderCore extends ObjectModel
             'id_lang' => ['xlink_resource' => 'languages'],
             'id_customer' => ['xlink_resource' => 'customers'],
             'id_carrier' => ['xlink_resource' => 'carriers'],
-            'current_state' => [
-                'xlink_resource' => 'order_states',
-                'setter' => 'setWsCurrentState',
-            ],
             'module' => ['required' => true],
             'invoice_number' => [],
             'invoice_date' => [],
@@ -250,6 +246,16 @@ class OrderCore extends ObjectModel
                 'setter' => 'setWsShippingNumber',
             ],
             'note' => [],
+            /*
+             * Must stay last. Its setter runs the whole status change, which generates the invoice
+             * and writes invoice_number and invoice_date on the order. WebserviceRequest walks these
+             * fields in order and assigns null to every one the request left out, so anything listed
+             * after this would undo what the status change just produced.
+             */
+            'current_state' => [
+                'xlink_resource' => 'order_states',
+                'setter' => 'setWsCurrentState',
+            ],
         ],
         'associations' => [
             'order_rows' => ['resource' => 'order_row', 'setter' => false, 'virtual_entity' => true,
@@ -361,6 +367,8 @@ class OrderCore extends ObjectModel
         $cart_base_product_quantity = [];
         $products = $this->getProducts();
         foreach ($products as &$product) {
+            // id_product comes from a LEFT JOIN on product, null once the product is deleted
+            $product['id_product'] = $product['product_id'];
             $product['id_product_attribute'] = $product['product_attribute_id'];
             $product['cart_quantity'] = $product['product_quantity'];
             $product_id_list[] = $this->id_address_delivery . '_'
@@ -2351,10 +2359,23 @@ class OrderCore extends ObjectModel
     public static function sortDocuments($a, $b)
     {
         if ($a->date_add == $b->date_add) {
-            return 0;
+            // Dates are stored to the second: documents of the same second keep their creation order
+            return self::getDocumentCreationRank($a) <=> self::getDocumentCreationRank($b);
         }
 
         return ($a->date_add < $b->date_add) ? -1 : 1;
+    }
+
+    /**
+     * @param OrderInvoice|OrderSlip $document
+     */
+    private static function getDocumentCreationRank($document): int
+    {
+        if ($document instanceof OrderSlip) {
+            return 2;
+        }
+
+        return isset($document->is_delivery) ? 1 : 0;
     }
 
     public function getWsShippingNumber()

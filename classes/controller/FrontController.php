@@ -351,10 +351,10 @@ class FrontControllerCore extends Controller
         if (isset($_GET['logout']) || ($this->context->customer->logged && Customer::isBanned($this->context->customer->id))) {
             $this->context->customer->logout();
 
-            Tools::redirect(isset($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : null);
+            Tools::redirect($this->getLogoutRedirectUrl(Tools::getDomains()));
         } elseif (isset($_GET['mylogout'])) {
             $this->context->customer->mylogout();
-            Tools::redirect(isset($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : null);
+            Tools::redirect($this->getLogoutRedirectUrl(Tools::getDomains()));
         }
 
         /*
@@ -463,14 +463,6 @@ class FrontControllerCore extends Controller
             $this->context->cart->checkAndUpdateAddresses();
         }
 
-        /*
-         * We also need to run automatic cart rule actions.
-         * autoAddToCart is required to automatically assigning newly created cart rules with no code (automatic).
-         * autoRemoveFromCart is needed to verify, if the cart rules already in a cart are still valid.
-         */
-        CartRule::autoRemoveFromCart($this->context);
-        CartRule::autoAddToCart($this->context);
-
         $this->context->smarty->assign('request_uri', Tools::safeOutput(urldecode($_SERVER['REQUEST_URI'])));
 
         // Automatically redirect to the canonical URL if needed
@@ -488,6 +480,17 @@ class FrontControllerCore extends Controller
             $infos = Address::getCountryAndState((int) $cart->{Configuration::get('PS_TAX_ADDRESS_TYPE')});
             $this->context->country = new Country((int) $infos['id_country']);
         }
+
+        /*
+         * We also need to run automatic cart rule actions.
+         * autoAddToCart is required to automatically assigning newly created cart rules with no code (automatic).
+         * autoRemoveFromCart is needed to verify, if the cart rules already in a cart are still valid.
+         *
+         * These calls must be here, after context country initialization. Inside these CartRule methods, $cart->getProducts is called
+         * and cached for later use. If the context country is not set 100% correctly before these calls, the cart data may be partial or incorrect.
+         */
+        CartRule::autoRemoveFromCart($this->context);
+        CartRule::autoAddToCart($this->context);
 
         if (!Tools::isPHPCLI()) {
             $this->displayMaintenancePage();
@@ -705,6 +708,47 @@ class FrontControllerCore extends Controller
     protected function redirect()
     {
         Tools::redirect($this->redirect_after);
+    }
+
+    /**
+     * Keep only the path and query of a referrer from a configured shop domain.
+     *
+     * @param array $shopDomains Domain information returned by Tools::getDomains()
+     */
+    protected function getLogoutRedirectUrl(array $shopDomains): string
+    {
+        $referrer = $_SERVER['HTTP_REFERER'] ?? '';
+        if (!is_string($referrer)
+            || $referrer === ''
+            || preg_match('/[\x00-\x20\x7f\\\\]|%(?![a-f0-9]{2})/i', $referrer)
+        ) {
+            return $this->context->link->getPageLink('index');
+        }
+
+        $parts = parse_url($referrer);
+        if (!is_array($parts)
+            || empty($parts['host'])
+            || (isset($parts['scheme']) && !in_array(strtolower($parts['scheme']), ['http', 'https'], true))
+        ) {
+            return $this->context->link->getPageLink('index');
+        }
+
+        foreach (array_keys($shopDomains) as $domain) {
+            // Configured domains have no scheme and may include a port; http:// is only used to parse the hostname.
+            $host = parse_url('http://' . $domain, PHP_URL_HOST);
+            if (!is_string($host) || strcasecmp($parts['host'], $host) !== 0) {
+                continue;
+            }
+
+            // An absolute URL avoids Tools::redirect() interpreting a friendly path as a controller name.
+            $shopUrlParts = parse_url($this->context->link->getBaseLink());
+            $shopOrigin = $shopUrlParts['scheme'] . '://' . $shopUrlParts['host']
+                . (isset($shopUrlParts['port']) ? ':' . $shopUrlParts['port'] : '');
+
+            return $shopOrigin . ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
+        }
+
+        return $this->context->link->getPageLink('index');
     }
 
     public function redirectWithNotifications()
@@ -2158,6 +2202,20 @@ class FrontControllerCore extends Controller
         }
 
         return $templateContent;
+    }
+
+    /**
+     * Renders a template only if it can be resolved by the current theme.
+     */
+    protected function renderOptionalTemplate(string $template): string
+    {
+        try {
+            $this->getTemplateFile($template);
+        } catch (PrestaShopException $e) {
+            return '';
+        }
+
+        return $this->render($template);
     }
 
     protected function getTranslator()

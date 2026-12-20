@@ -185,3 +185,86 @@ Feature: Employee management
       | Language           | English (English)            |
       | Active             | true                         |
       | Permission profile | Logistician                  |
+
+  Scenario: I can edit only some fields of an employee
+    Given I Add new employee "partial_employee" to shop "shop1" with the following details:
+      | First name         | Ada                         |
+      | Last name          | Byron                       |
+      | Email address      | ada.byron@prestashop.com    |
+      | Password           | secretpassword              |
+      | Default page       | Products                    |
+      | Language           | English (English)           |
+      | Active             | true                        |
+      | Permission profile | Salesman                    |
+    When I edit employee "partial_employee" with the following details:
+      | Last name | Lovelace |
+    Then employee partial_employee should have the following details:
+      | First name         | Ada                         |
+      | Last name          | Lovelace                    |
+      | Email address      | ada.byron@prestashop.com    |
+      | Password           | secretpassword              |
+      | Default page       | Products                    |
+      | Language           | English (English)           |
+      | Active             | true                        |
+      | Permission profile | Salesman                    |
+      | Associated shops   | shop1                       |
+
+  Scenario: I cannot edit an employee that does not exist
+    Given I delete the employee partial_employee
+    When I edit employee "partial_employee" with the following details:
+      | Last name | Ghost |
+    Then I should get an error that the employee does not exist
+
+  Scenario: I can change the status of an employee and delete it without an employee in the context
+    Given I Add new employee "api_employee" to shop "shop1" with the following details:
+      | First name         | Grace                       |
+      | Last name          | Hopper                      |
+      | Email address      | grace.hopper@prestashop.com |
+      | Password           | secretpassword              |
+      | Default page       | Products                    |
+      | Language           | English (English)           |
+      | Active             | true                        |
+      | Permission profile | Salesman                    |
+    And there is no employee in the legacy context
+    When I toggle employee status for api_employee
+    Then employee api_employee should have the following details:
+      | Active | false |
+    When I bulk enable employees "api_employee"
+    Then employee api_employee should have the following details:
+      | Active | true |
+    When I delete the employee api_employee
+    Then employee api_employee does not exist
+
+  Scenario: The only SuperAdmin of the shop cannot be disabled or given another profile
+    Given I Add new employee "only_super_admin" to shop "shop1" with the following details:
+      | First name         | Alan                       |
+      | Last name          | Turing                     |
+      | Email address      | alan.turing@prestashop.com |
+      | Password           | secretpassword             |
+      | Default page       | Products                   |
+      | Language           | English (English)          |
+      | Active             | true                       |
+      | Permission profile | SuperAdmin                 |
+    And the employee with email "test@prestashop.com" is referenced as "test_employee"
+    # Another SuperAdmin is enabled: the status can change
+    When I edit employee "only_super_admin" with the following details:
+      | Active | false |
+    Then employee only_super_admin should have the following details:
+      | Active | false |
+    When I edit employee "only_super_admin" with the following details:
+      | Active | true |
+    Then employee only_super_admin should have the following details:
+      | Active | true |
+    # Disable the employee of the context, only_super_admin is now the only enabled SuperAdmin
+    Given there is no employee in the legacy context
+    And I toggle employee status for test_employee
+    When I edit employee "only_super_admin" with the following details:
+      | Active | false |
+    Then I should get an error that the only SuperAdmin of the shop cannot be changed
+    When I edit employee "only_super_admin" with the following details:
+      | Permission profile | Logistician |
+    Then I should get an error that the only SuperAdmin of the shop cannot be changed
+    And employee only_super_admin should have the following details:
+      | Active             | true       |
+      | Permission profile | SuperAdmin |
+    When I toggle employee status for test_employee

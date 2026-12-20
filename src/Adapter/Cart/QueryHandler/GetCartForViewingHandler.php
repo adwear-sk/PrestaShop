@@ -7,6 +7,7 @@
 namespace PrestaShop\PrestaShop\Adapter\Cart\QueryHandler;
 
 use Cart;
+use CartRule;
 use Context;
 use Currency;
 use Customer;
@@ -141,7 +142,9 @@ final class GetCartForViewingHandler implements GetCartForViewingHandlerInterfac
 
         $orderInformation = [
             'id' => $order->id,
-            'placed_date' => (new DateTime($order->date_add))->format($context->language->date_format_full),
+            'placed_date' => Validate::isLoadedObject($order)
+                ? (new DateTime($order->date_add))->format($context->language->date_format_full)
+                : null,
         ];
 
         // Prepare link to share this cart, if it was not ordered yet
@@ -149,7 +152,7 @@ final class GetCartForViewingHandler implements GetCartForViewingHandlerInterfac
         if (!Validate::isLoadedObject($order)) {
             $cartLink = $context->link->getPageLink(
                 'cart',
-                false,
+                null,
                 (int) $cart->getAssociatedLanguage()->getId(),
                 [
                     'recover_cart' => $cart->id,
@@ -269,7 +272,9 @@ final class GetCartForViewingHandler implements GetCartForViewingHandlerInterfac
      */
     private function getCartRulesForView(Cart $cart)
     {
-        $cartRules = $cart->getCartRules();
+        // Viewing a cart must not change it: the default of getCartRules() auto adds every automatic
+        // rule that is valid today, which rewrites what an already ordered cart appears to have cost.
+        $cartRules = $cart->getCartRules(CartRule::FILTER_ACTION_ALL, false);
         $cartRulesView = [];
 
         $cartCurrency = new Currency($cart->id_currency);

@@ -4,6 +4,8 @@
  * docs/licenses/LICENSE.txt file that was distributed with this source code.
  */
 
+use PrestaShop\PrestaShop\Core\Domain\TaxRule\TaxRuleSettings;
+
 /**
  * @property TaxRulesGroup $object
  */
@@ -138,7 +140,12 @@ class AdminTaxRulesGroupControllerCore extends AdminController
         $this->_use_found_rows = false;
 
         $this->show_toolbar = false;
-        $this->tpl_list_vars = ['id_tax_rules_group' => (int) $id_group];
+        $this->tpl_list_vars = [
+            'id_tax_rules_group' => (int) $id_group,
+            'behavior_tax_only' => TaxRuleSettings::BEHAVIOR_TAX_ONLY,
+            'behavior_combine' => TaxRuleSettings::BEHAVIOR_COMBINE,
+            'behavior_one_after_another' => TaxRuleSettings::BEHAVIOR_ONE_AFTER_ANOTHER,
+        ];
 
         $this->_filter = false;
 
@@ -487,7 +494,17 @@ class AdminTaxRulesGroupControllerCore extends AdminController
 
     protected function processBulkDeleteTaxRules()
     {
-        $this->deleteTaxRule(Tools::getValue('tax_ruleBox'));
+        // WHY: the bulk "Delete" action can reach this handler with no tax_ruleBox in the request
+        // (e.g. the form is submitted without any row checked). Tools::getValue() then returns false,
+        // which violated the array type hint of deleteTaxRule() and threw a TypeError. With nothing
+        // selected there is nothing to delete, so bail out instead of reporting a false success.
+        // @see https://github.com/PrestaShop/PrestaShop/issues/31351
+        $taxRuleBox = Tools::getValue('tax_ruleBox');
+        if (!is_array($taxRuleBox) || empty($taxRuleBox)) {
+            return;
+        }
+
+        $this->deleteTaxRule($taxRuleBox);
     }
 
     protected function processDeleteTaxRule()

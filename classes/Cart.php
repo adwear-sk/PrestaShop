@@ -970,7 +970,7 @@ class CartCore extends ObjectModel
             $row['ecotax'] = (float) $row['ecotax_attr'];
         }
 
-        $row['stock_quantity'] = (int) $row['quantity'];
+        $row['stock_quantity'] = (int) $row['quantity_available'];
         // for compatibility with 1.2 themes
         $row['quantity'] = $productQuantity;
 
@@ -1383,6 +1383,8 @@ class CartCore extends ObjectModel
      */
     public static function getNbProducts($id)
     {
+        $id = (int) $id;
+
         // Must be strictly compared to NULL, or else an empty cart will bypass the cache and add dozens of queries
         if (isset(self::$_nbProducts[$id]) && self::$_nbProducts[$id] !== null) {
             return self::$_nbProducts[$id];
@@ -1391,7 +1393,7 @@ class CartCore extends ObjectModel
         self::$_nbProducts[$id] = (int) Db::getInstance()->getValue(
             'SELECT SUM(`quantity`)
             FROM `' . _DB_PREFIX_ . 'cart_product`
-            WHERE `id_cart` = ' . (int) $id
+            WHERE `id_cart` = ' . $id
         );
 
         return self::$_nbProducts[$id];
@@ -1728,7 +1730,8 @@ class CartCore extends ObjectModel
             return $this->deleteProduct($id_product, $id_product_attribute, (int) $id_customization, 0, $preserveGiftRemoval, $useOrderPrices);
         }
 
-        if (!$product->available_for_order
+        // A product that became unavailable for order can still be removed, e.g. the gift of a removed cart rule
+        if ((!$product->available_for_order && $operator !== 'down')
             || (
                 Configuration::isCatalogMode()
                 && !defined('_PS_ADMIN_DIR_')
@@ -1838,7 +1841,7 @@ class CartCore extends ObjectModel
         /* @phpstan-ignore-next-line */
         $context->cart = $this;
         Cache::clean('getContextualValue_*');
-        CartRule::autoRemoveFromCart(null, $useOrderPrices);
+        CartRule::autoRemoveFromCart($context, $useOrderPrices);
         if ($auto_add_cart_rule) {
             CartRule::autoAddToCart($context, $useOrderPrices);
         }
@@ -2041,8 +2044,12 @@ class CartCore extends ObjectModel
             $return = $this->update();
 
             if (!isset($preservedGifts[$giftKey]) || $preservedGifts[$giftKey] <= 0) {
-                CartRule::autoRemoveFromCart(null, $useOrderPrices);
-                CartRule::autoAddToCart(null, $useOrderPrices);
+                // Check the cart rules of this cart, which may not be the one of the global context
+                $context = Context::getContext()->cloneContext();
+                /* @phpstan-ignore-next-line */
+                $context->cart = $this;
+                CartRule::autoRemoveFromCart($context, $useOrderPrices);
+                CartRule::autoAddToCart($context, $useOrderPrices);
             }
 
             return $return;
@@ -3412,9 +3419,12 @@ class CartCore extends ObjectModel
 
         $this->delivery_option = json_encode($delivery_option);
 
-        // update auto cart rules
-        CartRule::autoRemoveFromCart(null, $useOrderPrices);
-        CartRule::autoAddToCart(null, $useOrderPrices);
+        // update auto cart rules of this cart, which may not be the one of the global context
+        $context = Context::getContext()->cloneContext();
+        /* @phpstan-ignore-next-line */
+        $context->cart = $this;
+        CartRule::autoRemoveFromCart($context, $useOrderPrices);
+        CartRule::autoAddToCart($context, $useOrderPrices);
     }
 
     /**

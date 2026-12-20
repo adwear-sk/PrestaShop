@@ -19,6 +19,7 @@ use Customer;
 use DateInterval;
 use DateTime;
 use Exception;
+use Link;
 use PHPUnit\Framework\Assert;
 use PrestaShop\Decimal\DecimalNumber;
 use PrestaShop\PrestaShop\Adapter\Cart\Repository\CartRepository;
@@ -43,9 +44,12 @@ use PrestaShop\PrestaShop\Core\Domain\Cart\Exception\CartException;
 use PrestaShop\PrestaShop\Core\Domain\Cart\Exception\CartNotFoundException;
 use PrestaShop\PrestaShop\Core\Domain\Cart\Exception\MinimalQuantityException;
 use PrestaShop\PrestaShop\Core\Domain\Cart\Query\GetCartForOrderCreation;
+use PrestaShop\PrestaShop\Core\Domain\Cart\Query\GetCartForViewing;
 use PrestaShop\PrestaShop\Core\Domain\Cart\QueryResult\CartForOrderCreation;
+use PrestaShop\PrestaShop\Core\Domain\Cart\QueryResult\CartView;
 use PrestaShop\PrestaShop\Core\Domain\Cart\ValueObject\CartId;
 use PrestaShop\PrestaShop\Core\Domain\CartRule\Exception\CartRuleValidityException;
+use PrestaShop\PrestaShop\Core\Domain\Customer\Exception\CustomerNotFoundException;
 use PrestaShop\PrestaShop\Core\Domain\Product\Customization\ValueObject\CustomizationId;
 use PrestaShop\PrestaShop\Core\Domain\Product\Exception\PackOutOfStockException;
 use PrestaShop\PrestaShop\Core\Domain\Product\Exception\ProductCustomizationNotFoundException;
@@ -114,12 +118,18 @@ class CartFeatureContext extends AbstractDomainFeatureContext
         Cart::resetStaticCache();
         $customerId = SharedStorage::getStorage()->get($customerReference);
 
-        /** @var CartId $cartIdObject */
-        $cartIdObject = $this->getCommandBus()->handle(
-            new CreateEmptyCustomerCartCommand(
-                (int) $customerId
-            )
-        );
+        try {
+            /** @var CartId $cartIdObject */
+            $cartIdObject = $this->getCommandBus()->handle(
+                new CreateEmptyCustomerCartCommand(
+                    (int) $customerId
+                )
+            );
+        } catch (CustomerNotFoundException $e) {
+            $this->setLastException($e);
+
+            return;
+        }
         // Reset context's cart to avoid one from former tests to be used with invalid values (like non existent addresses)
         Context::getContext()->cart = new Cart($cartIdObject->getValue());
 
@@ -913,6 +923,18 @@ class CartFeatureContext extends AbstractDomainFeatureContext
     }
 
     /**
+     * @Then the order form for cart :cartReference should show carrier :carrierReference with shipping price :shippingPrice
+     */
+    public function assertCartShippingForOrderCreation(string $cartReference, string $carrierReference, string $shippingPrice): void
+    {
+        // Check the carrier and price returned to the order form.
+        $shipping = $this->getCartForOrderCreationByReference($cartReference)->getShipping();
+        Assert::assertNotNull($shipping);
+        Assert::assertSame($this->referenceToId($carrierReference), $shipping->getSelectedCarrierId());
+        Assert::assertEquals((float) $shippingPrice, (float) $shipping->getShippingPrice());
+    }
+
+    /**
      * @Then cart :cartReference should belong to customer :customerReference
      */
     public function assertCartBelongsToCustomer(string $cartReference, string $customerReference): void
@@ -1327,6 +1349,43 @@ class CartFeatureContext extends AbstractDomainFeatureContext
         }
 
         $this->assertLastErrorIs(CartNotFoundException::class);
+    }
+
+    /**
+     * @When I view the current cart in the back office
+     */
+    public function viewCurrentCartInBackOffice(): void
+    {
+        $this->getQueryBus()->handle(new GetCartForViewing((int) Context::getContext()->cart->id));
+    }
+
+    /**
+     * @Then the link to share the current cart in the back office should start with :prefix
+     */
+    public function linkToShareCurrentCartShouldStartWith(string $prefix): void
+    {
+        // The context link is built once at bootstrap, rebuild it so it follows the current SSL configuration
+        $originalLink = Context::getContext()->link;
+        Context::getContext()->link = new Link();
+
+        try {
+            /** @var CartView $cartView */
+            $cartView = $this->getQueryBus()->handle(new GetCartForViewing((int) Context::getContext()->cart->id));
+        } finally {
+            Context::getContext()->link = $originalLink;
+        }
+
+        Assert::assertStringStartsWith($prefix, (string) $cartView->getCartSummary()['cart_link']);
+    }
+
+    /**
+     * @Then the current cart should have :count cart rules
+     */
+    public function currentCartShouldHaveCartRules(int $count): void
+    {
+        $cart = new Cart((int) Context::getContext()->cart->id);
+
+        Assert::assertCount($count, $cart->getCartRules(CartRule::FILTER_ACTION_ALL, false));
     }
 
     /**

@@ -69,6 +69,8 @@ class AdminControllerTest extends TestCase
     protected function tearDown(): void
     {
         ServiceLocator::setServiceContainerInstance($this->savedContainer);
+        // This class replaces the trait's setUpBeforeClass()/tearDownAfterClass(), so without this the mocked context outlives the test
+        self::resetContext();
     }
 
     /**
@@ -84,7 +86,6 @@ class AdminControllerTest extends TestCase
     {
         $testedController = new $controllerClass();
         $transMethod = new ReflectionMethod($testedController, 'trans');
-        $transMethod->setAccessible(true);
         $trans = $transMethod->invoke($testedController, '<a href="test">%d Succesful deletion "%s"</a>', [10, '<b>stringTest</b>'], 'Admin.Notifications.Success');
         $this->assertEquals('<a href="test">10 Succesful deletion "<b>stringTest</b>"</a>', $trans);
 
@@ -107,7 +108,6 @@ class AdminControllerTest extends TestCase
         $testedController = new $controllerClass();
         $refController = new ReflectionObject($testedController);
         $refProperty = $refController->getProperty('container');
-        $refProperty->setAccessible(true);
         $refProperty->setValue($testedController, $this->getMockContainerBuilder());
 
         if (!defined('_PS_BASE_URL_')) {

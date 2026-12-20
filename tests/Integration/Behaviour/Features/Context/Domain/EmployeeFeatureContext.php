@@ -7,6 +7,8 @@
 namespace Tests\Integration\Behaviour\Features\Context\Domain;
 
 use Behat\Gherkin\Node\TableNode;
+use Context;
+use Employee;
 use PHPUnit\Framework\Assert;
 use PrestaShop\PrestaShop\Core\Domain\Employee\Command\AddEmployeeCommand;
 use PrestaShop\PrestaShop\Core\Domain\Employee\Command\BulkDeleteEmployeeCommand;
@@ -16,6 +18,7 @@ use PrestaShop\PrestaShop\Core\Domain\Employee\Command\EditEmployeeCommand;
 use PrestaShop\PrestaShop\Core\Domain\Employee\Command\ResetEmployeePasswordCommand;
 use PrestaShop\PrestaShop\Core\Domain\Employee\Command\SendEmployeePasswordResetEmailCommand;
 use PrestaShop\PrestaShop\Core\Domain\Employee\Command\ToggleEmployeeStatusCommand;
+use PrestaShop\PrestaShop\Core\Domain\Employee\Exception\AdminEmployeeException;
 use PrestaShop\PrestaShop\Core\Domain\Employee\Exception\EmployeeConstraintException;
 use PrestaShop\PrestaShop\Core\Domain\Employee\Exception\EmployeeException;
 use PrestaShop\PrestaShop\Core\Domain\Employee\Exception\EmployeeNotFoundException;
@@ -38,6 +41,8 @@ class EmployeeFeatureContext extends AbstractDomainFeatureContext
     private const MIN_PASSWORD_LENGTH = 1;
     private const MAX_PASSWORD_LENGTH = 72;
     private const MIN_PASSWORD_SCORE = 1;
+
+    private ?Employee $contextEmployee = null;
 
     /**
      * @Given I Add new employee :employeeReference to shop :shopReference with the following details:
@@ -210,6 +215,53 @@ class EmployeeFeatureContext extends AbstractDomainFeatureContext
     }
 
     /**
+     * @Given there is no employee in the legacy context
+     */
+    public function removeContextEmployee(): void
+    {
+        // Like the Admin API and the CLI, restored after the scenario
+        $this->contextEmployee = Context::getContext()->employee;
+        Context::getContext()->employee = null;
+    }
+
+    /**
+     * @AfterScenario
+     */
+    public function restoreContextEmployee(): void
+    {
+        if (null !== $this->contextEmployee) {
+            Context::getContext()->employee = $this->contextEmployee;
+            $this->contextEmployee = null;
+        }
+    }
+
+    /**
+     * @Then I should get an error that the employee does not exist
+     */
+    public function assertLastErrorIsEmployeeNotFound(): void
+    {
+        $this->assertLastErrorIs(EmployeeNotFoundException::class);
+    }
+
+    /**
+     * @Given the employee with email :employeeEmail is referenced as :employeeReference
+     */
+    public function referenceEmployeeByEmail(string $employeeEmail, string $employeeReference): void
+    {
+        $employee = (new Employee())->getByEmail($employeeEmail);
+        Assert::assertNotFalse($employee, sprintf('No employee with email "%s".', $employeeEmail));
+        $this->getSharedStorage()->set($employeeReference, (int) $employee->id);
+    }
+
+    /**
+     * @Then I should get an error that the only SuperAdmin of the shop cannot be changed
+     */
+    public function assertLastErrorIsOnlySuperAdmin(): void
+    {
+        $this->assertLastErrorIs(AdminEmployeeException::class, AdminEmployeeException::CANNOT_CHANGE_LAST_ADMIN);
+    }
+
+    /**
      * @When I toggle employee status for :employeeReference
      */
     public function toggleEmployeeStatus(string $employeeReference): void
@@ -236,7 +288,7 @@ class EmployeeFeatureContext extends AbstractDomainFeatureContext
 
         $this->getCommandBus()->handle(new SendEmployeePasswordResetEmailCommand($employeeEmail));
 
-        $emails = $mailDevClient->getAllEmails();
+        $emails = $mailDevClient->waitForEmails(1);
         Assert::assertCount(1, $emails);
         $resetEmail = $emails[0];
         Assert::assertStringContainsString('Your new password', $resetEmail['subject']);

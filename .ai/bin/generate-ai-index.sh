@@ -2,13 +2,14 @@
 # generate-ai-index.sh
 #
 # Generates compact AI-friendly codebase index files into .ai/generated/
-# Output: cqrs.md, routes.md, entities.md, hooks.md
+# Output: cqrs.md, routes.md, entities.md, hooks.md, api-resources.md (when modules/ps_apiresources is installed)
 #
 # Usage:
 #   bash .ai/bin/generate-ai-index.sh
 #   bash .ai/bin/generate-ai-index.sh --output .ai/generated
 #
-# Design: pure grep/awk/sed — no runtime dependencies beyond bash + coreutils.
+# Design: pure grep/awk/sed — no runtime dependencies beyond bash + coreutils, except the context rules
+# of .claude/rules/ (PHP 8.1+, the path mapping of check-conventions.php).
 
 set -euo pipefail
 
@@ -42,11 +43,32 @@ php_classname() {
         | tr -d '\r' || true
 }
 
+# Replace $final with $tmp atomically only if their content differs modulo the
+# `(generated YYYY-MM-DD)` date line in the header. Avoids pushing date-only diffs.
+finalize_outfile() {
+    local final="$1" tmp="$2" label="$3"
+    local lines
+
+    if [[ -f "$final" ]] && diff -q \
+            <(sed -E 's/\(generated [0-9]{4}-[0-9]{2}-[0-9]{2}\)/(generated DATE)/' "$final") \
+            <(sed -E 's/\(generated [0-9]{4}-[0-9]{2}-[0-9]{2}\)/(generated DATE)/' "$tmp") \
+            > /dev/null 2>&1; then
+        rm -f "$tmp"
+        lines=$(wc -l < "$final" | tr -d ' ')
+        printf "  = %-13s (unchanged, %s lines)\n" "$label" "$lines"
+    else
+        mv -f "$tmp" "$final"
+        lines=$(wc -l < "$final" | tr -d ' ')
+        printf "  ✓ %-13s (%s lines)\n" "$label" "$lines"
+    fi
+}
+
 # ─────────────────────────────────────────────────────────────────────────────
 # 1. cqrs.md — Commands & Queries grouped by domain
 # ─────────────────────────────────────────────────────────────────────────────
 generate_cqrs() {
-    local outfile="$OUTPUT_DIR/cqrs.md"
+    local final="$OUTPUT_DIR/cqrs.md"
+    local outfile="$final.tmp"
     local domain_dir="$REPO_ROOT/src/Core/Domain"
 
     local cmd_count query_count domain_count
@@ -131,14 +153,15 @@ generate_cqrs() {
         if [[ $wrote_domain -eq 1 ]]; then echo "" >> "$outfile"; fi
     done < <(find "$domain_dir" -maxdepth 1 -mindepth 1 -type d | sort)
 
-    echo "  ✓ cqrs.md        ($(wc -l < "$outfile" | tr -d ' ') lines)"
+    finalize_outfile "$final" "$outfile" "cqrs.md"
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 2. routes.md — Symfony routes grouped by routing file
 # ─────────────────────────────────────────────────────────────────────────────
 generate_routes() {
-    local outfile="$OUTPUT_DIR/routes.md"
+    local final="$OUTPUT_DIR/routes.md"
+    local outfile="$final.tmp"
     local routing_dir="$REPO_ROOT/src/PrestaShopBundle/Resources/config/routing"
 
     local total_routes
@@ -220,14 +243,15 @@ generate_routes() {
         done <<< "$area_files"
     done
 
-    echo "  ✓ routes.md      ($(wc -l < "$outfile" | tr -d ' ') lines)"
+    finalize_outfile "$final" "$outfile" "routes.md"
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 3. entities.md — Doctrine entity properties & relations
 # ─────────────────────────────────────────────────────────────────────────────
 generate_entities() {
-    local outfile="$OUTPUT_DIR/entities.md"
+    local final="$OUTPUT_DIR/entities.md"
+    local outfile="$final.tmp"
     local entity_dir="$REPO_ROOT/src/PrestaShopBundle/Entity"
 
     local entity_count
@@ -289,14 +313,15 @@ generate_entities() {
         echo "" >> "$outfile"
     done < <(find "$entity_dir" -maxdepth 1 -name "*.php" | sort)
 
-    echo "  ✓ entities.md    ($(wc -l < "$outfile" | tr -d ' ') lines)"
+    finalize_outfile "$final" "$outfile" "entities.md"
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 4. hooks.md — Hook names discovered in source
 # ─────────────────────────────────────────────────────────────────────────────
 generate_hooks() {
-    local outfile="$OUTPUT_DIR/hooks.md"
+    local final="$OUTPUT_DIR/hooks.md"
+    local outfile="$final.tmp"
     local src_dir="$REPO_ROOT/src"
 
     # Extract literal hook names passed to dispatch* methods
@@ -362,7 +387,82 @@ generate_hooks() {
         echo "" >> "$outfile"
     fi
 
-    echo "  ✓ hooks.md       ($(wc -l < "$outfile" | tr -d ' ') lines)"
+    finalize_outfile "$final" "$outfile" "hooks.md"
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4b. api-resources.md — Admin API endpoints per domain (from modules/ps_apiresources when installed)
+# ─────────────────────────────────────────────────────────────────────────────
+# "name|path" lines, sorted by name: one per sub-folder and one per class at the root of Resources/.
+list_api_domains() {
+    local resources_dir="$1"
+    {
+        find -L "$resources_dir" -mindepth 1 -maxdepth 1 -type d | while IFS= read -r d; do echo "$(basename "$d")|$d"; done
+        find -L "$resources_dir" -maxdepth 1 -name "*.php" | while IFS= read -r f; do echo "$(basename "$f" .php)|$f"; done
+    } | sort -t '|' -k1,1
+}
+
+# One line per operation of a resource class. The method follows the operation attribute
+# (UpdatePosition is a PATCH, see PrestaShopBundle\ApiPlatform\Metadata\UpdatePosition).
+api_resource_operations() {
+    local php="$1" class
+    class="$(php_classname "$php")"
+    [[ -n "$class" ]] || return 0
+    awk -v cls="$class" '
+        /new (CQRSGet|CQRSCreate|CQRSPartialUpdate|CQRSUpdate|CQRSDelete|PaginatedList|CQRSPaginate|CQRSGetCollection|UpdatePosition|GetCollection|Get|Post|Patch|Put|Delete)\(/ {
+            match($0, /new [A-Za-z]+\(/); op = substr($0, RSTART + 4, RLENGTH - 5)
+        }
+        /uriTemplate: '"'"'/ && op != "" {
+            match($0, /uriTemplate: '"'"'[^'"'"']+'"'"'/); uri = substr($0, RSTART + 14, RLENGTH - 15)
+            method = "GET"
+            if (op ~ /Create|Post/) method = "POST"
+            if (op ~ /PartialUpdate|Patch|UpdatePosition/) method = "PATCH"
+            if (op == "CQRSUpdate" || op == "Put") method = "PUT"
+            if (op ~ /Delete/) method = "DELETE"
+            if (op ~ /PaginatedList|CQRSPaginate|GetCollection/) method = "GET (collection)"
+            printf "- %s %s → %s (%s)\n", method, uri, cls, op
+            op = ""
+        }' "$php"
+}
+
+generate_api_resources() {
+    local final="$OUTPUT_DIR/api-resources.md"
+    local outfile="$final.tmp"
+    # The module folder is gitignored and may be a symlink to a separate clone, hence find -L.
+    local resources_dir="$REPO_ROOT/modules/ps_apiresources/src/ApiPlatform/Resources"
+
+    if [[ ! -d "$resources_dir" ]]; then
+        printf "  - %-13s (skipped: modules/ps_apiresources not installed, previous file kept)\n" "api-resources"
+        return 0
+    fi
+
+    # A domain is a sub-folder, or a resource class sitting at the root of Resources/ (Hook.php)
+    local file_count domain_count
+    file_count=$(find -L "$resources_dir" -name "*.php" -not -path "*/Dto/*" | wc -l | tr -d ' ')
+    domain_count=$(list_api_domains "$resources_dir" | wc -l | tr -d ' ')
+
+    {
+        echo "# Admin API resources index (generated $TODAY)"
+        echo "# $file_count resource classes · $domain_count domains · source: modules/ps_apiresources/src/ApiPlatform/Resources"
+        echo "#"
+        echo "# One line per operation: METHOD uri → resource class (operation attribute). Sub objects live in {Domain}/Dto/."
+        echo "# Conventions: modules/ps_apiresources/.ai/CONTEXT.md · review checklist: modules/ps_apiresources/.ai/REVIEW.md"
+        echo ""
+
+        while IFS='|' read -r domain path; do
+            echo "## $domain"
+            if [[ -d "$path" ]]; then
+                while IFS= read -r php; do
+                    api_resource_operations "$php"
+                done < <(find -L "$path" -maxdepth 1 -name "*.php" | sort)
+            else
+                api_resource_operations "$path"
+            fi
+            echo ""
+        done < <(list_api_domains "$resources_dir")
+    } > "$outfile"
+
+    finalize_outfile "$final" "$outfile" "api-resources.md"
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -389,9 +489,146 @@ sync_skill_symlinks() {
             ln -s "$target" "$link"
             created=$((created + 1))
         fi
-    done < <(find "$REPO_ROOT/.ai" -iname "skill.md" | sort)
+    done < <(find -L "$REPO_ROOT/.ai" -iname "skill.md" | sort)
 
     echo "  ✓ skill symlinks ($created created, $already already linked)"
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5b. path-scoped rules — .ai/rules/*.md is the source (description + paths list + body); every tool gets a
+#     generated copy with its own frontmatter keys, Claude Code included (.claude/rules/, the source frontmatter
+#     as is) (see STRUCTURE.md → "Path-scoped rules")
+# ─────────────────────────────────────────────────────────────────────────────
+RULE_COPIES_WRITTEN=0
+RULE_COPIES_UNCHANGED=0
+
+# write_rule_copy <target> <frontmatter lines> <rule name> <body>
+write_rule_copy() {
+    local target="$1" frontmatter="$2" rule_name="$3" body="$4"
+    local tmp="$target.tmp"
+    mkdir -p "$(dirname "$target")"
+    # a former symlink to the source is replaced by the generated copy
+    [[ -L "$target" ]] && rm -f "$target"
+    {
+        echo "---"
+        echo "$frontmatter"
+        echo "---"
+        echo "<!-- Generated from .ai/rules/$rule_name.md by .ai/bin/generate-ai-index.sh: edit the source, not this copy -->"
+        echo "$body"
+    } > "$tmp"
+    if [[ -f "$target" ]] && cmp -s "$tmp" "$target"; then
+        rm -f "$tmp"
+        RULE_COPIES_UNCHANGED=$((RULE_COPIES_UNCHANGED + 1))
+    else
+        mv -f "$tmp" "$target"
+        RULE_COPIES_WRITTEN=$((RULE_COPIES_WRITTEN + 1))
+    fi
+}
+
+sync_rules() {
+    local rules_dir="$REPO_ROOT/.ai/rules"
+    [[ -d "$rules_dir" ]] || return 0
+
+    # A rule written in .claude/rules/ instead of .ai/rules/ is a copy nothing regenerates
+    local misplaced
+    while IFS= read -r misplaced; do
+        echo "  ⚠ rule $(basename "$misplaced"): .claude/rules/ only holds generated copies, move it to .ai/rules/" >&2
+    done < <(grep -L -- "^<!-- Generated from \.ai/" "$REPO_ROOT"/.claude/rules/*.md 2>/dev/null | sort)
+
+    while IFS= read -r rule_md; do
+        local rule_name description frontmatter globs body
+        rule_name="$(basename "$rule_md" .md)"
+        # frontmatter: `description: "..."` and `paths:` as a YAML list (one `- "glob"` per line)
+        frontmatter=$(awk '/^---$/ {c++; next} c == 1 {print}' "$rule_md")
+        description=$(awk '/^---$/ {c++; next} c == 1 && /^description:/ {sub(/^description:[[:space:]]*/, ""); print; exit}' "$rule_md")
+        globs=$(awk '
+            /^---$/ {c++; next}
+            c == 1 && /^paths:/ {p = 1; next}
+            c == 1 && p && /^[[:space:]]*-[[:space:]]*/ {sub(/^[[:space:]]*-[[:space:]]*/, ""); gsub(/"/, ""); printf "%s%s", (n++ ? "," : ""), $0; next}
+            c == 1 && p {p = 0}
+        ' "$rule_md")
+        body=$(awk '/^---$/ {c++; next} c >= 2 {print}' "$rule_md")
+        if [[ -z "$globs" ]]; then
+            echo "  ⚠ rule $rule_name: no \`paths:\` list in the frontmatter, skipped" >&2
+            continue
+        fi
+
+        # Claude Code (`paths` read natively), Cursor (`globs`, unquoted comma-separated),
+        # Windsurf (`trigger: glob` + `globs`), Copilot (`applyTo`)
+        write_rule_copy "$REPO_ROOT/.claude/rules/$rule_name.md" "$frontmatter" "$rule_name" "$body"
+        write_rule_copy "$REPO_ROOT/.cursor/rules/$rule_name.mdc" \
+            "description: $description"$'\n'"globs: $globs"$'\n'"alwaysApply: false" "$rule_name" "$body"
+        write_rule_copy "$REPO_ROOT/.windsurf/rules/$rule_name.md" \
+            "trigger: glob"$'\n'"globs: $globs"$'\n'"description: $description" "$rule_name" "$body"
+        write_rule_copy "$REPO_ROOT/.github/instructions/$rule_name.instructions.md" \
+            "applyTo: \"$globs\"" "$rule_name" "$body"
+    done < <(find "$rules_dir" -maxdepth 1 -type f -name "*.md" | sort)
+
+    # A copy whose source left .ai/rules/ would keep applying: remove it
+    local copy source removed=0
+    while IFS= read -r copy; do
+        source=$(sed -n 's/^<!-- Generated from \(\.ai\/rules\/[^ ]*\.md\) by .*/\1/p' "$copy" | head -1)
+        if [[ -n "$source" && ! -f "$REPO_ROOT/$source" ]]; then
+            rm -f "$copy"
+            removed=$((removed + 1))
+        fi
+    done < <(grep -l -- "^<!-- Generated from \.ai/rules/" \
+        "$REPO_ROOT"/.claude/rules/*.md "$REPO_ROOT"/.cursor/rules/*.mdc \
+        "$REPO_ROOT"/.windsurf/rules/*.md "$REPO_ROOT"/.github/instructions/*.instructions.md 2>/dev/null | sort)
+
+    echo "  ✓ rules          ($RULE_COPIES_WRITTEN tool copies written, $RULE_COPIES_UNCHANGED unchanged, $removed removed)"
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5c. context rules — one path-scoped rule per Domain / Component context in .claude/rules/{domain,component}/
+#     (see STRUCTURE.md → "Generated context rules")
+# ─────────────────────────────────────────────────────────────────────────────
+sync_context_rules() {
+    if ! command -v php > /dev/null 2>&1; then
+        echo "  ⚠ context rules  (php not found, .claude/rules/{domain,component}/ not regenerated)" >&2
+        return 0
+    fi
+    php "$REPO_ROOT/.ai/bin/generate-context-rules.php"
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 6. discover_module_skills — suggest component associations for module-shipped skills
+# ─────────────────────────────────────────────────────────────────────────────
+discover_module_skills() {
+    local modules_dir="$REPO_ROOT/modules"
+    [[ -d "$modules_dir" ]] || return 0
+
+    local total=0 unattached=0
+    local suggestions=""
+
+    while IFS= read -r skill_md; do
+        local skill_dir skill_name module_path module_name
+        skill_dir="$(dirname "$skill_md")"
+        skill_name="$(basename "$skill_dir")"
+        # extract module dir from: modules/<name>/(.claude|.ai)/skills/<skill_name>/SKILL.md
+        module_path="${skill_dir%/.claude/skills/*}"
+        module_path="${module_path%/.ai/skills/*}"
+        module_name="$(basename "$module_path")"
+
+        total=$((total + 1))
+
+        # Already associated under any .ai/Component/*/skills/<skill_name> symlink?
+        if find "$REPO_ROOT/.ai/Component" -maxdepth 3 -name "$skill_name" -type l 2>/dev/null | grep -q .; then
+            continue
+        fi
+
+        unattached=$((unattached + 1))
+        suggestions+="    - $module_name/$skill_name → consider symlinking under .ai/Component/{?}/skills/$skill_name"$'\n'
+    done < <(find "$modules_dir" -mindepth 4 -maxdepth 5 \
+                  \( -path "*/.claude/skills/*/SKILL.md" -o -path "*/.ai/skills/*/SKILL.md" \) \
+                  -iname "skill.md" 2>/dev/null | sort)
+
+    if [[ $unattached -gt 0 ]]; then
+        echo "  ⚠ module skills  ($total found, $unattached unattached):"
+        printf "%s" "$suggestions"
+    else
+        echo "  ✓ module skills  ($total found, all associated)"
+    fi
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -403,7 +640,11 @@ generate_cqrs
 generate_routes
 generate_entities
 generate_hooks
+generate_api_resources
+discover_module_skills
 sync_skill_symlinks
+sync_rules
+sync_context_rules
 
 echo ""
 echo "Done. Files written to $OUTPUT_DIR/"
