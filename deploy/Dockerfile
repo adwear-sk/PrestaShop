@@ -122,7 +122,18 @@ RUN printf '%s\n' \
 
 # Production mode: the develop branch defaults _PS_MODE_DEV_ to true. Force it
 # off so the live store never runs in debug mode (no stack traces, faster).
-RUN sed -i "s/define('_PS_MODE_DEV_', true)/define('_PS_MODE_DEV_', false)/" config/defines.inc.php
+# Read-only and root-owned, so PrestaShop's debug switches can't write it: on
+# 2026-12-04 the BO 500 page's "enable debug mode" button rewrote it on prod and
+# turning it off in the BO did not save. DebugMode/DebugProfiling now report "no
+# write access" (the 500 page just redirects; BO Performance can't switch debug or
+# profiling on), and debug on prod needs an image change. config/ itself stays
+# www-data's (PS writes config/xml, config/themes), so other code could still
+# replace the file; integrity.sh watches it. config/ is in the image layer, not a
+# volume, so each release brings the lock back. A core upgrade (autoupgrade runs as
+# www-data) must unlock it first, as root in the old container:
+# chown www-data:www-data config/defines.inc.php && chmod 644 config/defines.inc.php
+RUN sed -i "s/define('_PS_MODE_DEV_', true)/define('_PS_MODE_DEV_', false)/" config/defines.inc.php \
+  && chown root:root config/defines.inc.php && chmod 444 config/defines.inc.php
 
 # Trust the reverse proxy (Caddy) so PrestaShop sees HTTPS behind TLS
 # termination. Under Apache/mod_php the docker-compose env var is NOT exposed

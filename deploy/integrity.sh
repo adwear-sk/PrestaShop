@@ -14,8 +14,10 @@
 #     ops-bo-tab-loop). Named ones (Doctrine's FK_<hash> in a module) are not counted.
 #   - a single-column id_<table> primary key without AUTO_INCREMENT (the same run
 #     stripped it from 9): PrestaShop then inserts id 0 and the next row fails.
-#   - debug mode on (_PS_MODE_DEV_): the 500 page's "enable debug mode" button
-#     rewrites config/defines.inc.php. Checked only for ADWEAR_ENV=prod.
+#   - debug mode on (_PS_MODE_DEV_): on 2026-12-04 the 500 page's "enable debug
+#     mode" button rewrote config/defines.inc.php. Images since 2026-12-19 ship it
+#     read-only, but other code could still replace it or add defines_custom.inc.php.
+#     Checked only for ADWEAR_ENV=prod.
 #
 # ADWEAR_ROOT, ADWEAR_APP, ADWEAR_MYSQL (compose services) and ADWEAR_ENV default to the VPS.
 # Prints one line per problem; exit 0 = clean, 1 = problems, 2 = could not check.

@@ -257,9 +257,12 @@ problem; healthcheck also flags new `request.CRITICAL` lines in the PHP log.
   (A module of ours that really needs a foreign key gives it a name; Doctrine's `FK_<hash>` names are not counted.) Don't patch single
   tables: dump the schema (`mysqldump --no-data`), compare it with a local pre-incident clone and repair it the way
   `ops-bo-tab-loop` did (a rehearsed one-off on a copy DB first). Find the writer before anything else.
-- *Debug mode on:* someone pressed "enable debug mode" on a 500 page or in Performance (which can also write a
-  cookie condition instead of `true`, and `config/defines_custom.inc.php` wins when it has the define).
-  `docker compose exec -T -u www-data app sed -i -E "s/define\('_PS_MODE_DEV_', .*\);/define('_PS_MODE_DEV_', false);/" config/defines.inc.php`
+- *Debug mode on:* the image ships `config/defines.inc.php` root-owned and read-only, so the "enable debug mode"
+  button on a 500 page or in Performance only reports "no write access" (debug profiling can't be switched on there
+  either). A core upgrade must unlock it first (see the comment in `deploy/Dockerfile`). If it is on anyway, the file was replaced
+  or `config/defines_custom.inc.php` (which wins when it has the define; DebugMode can also write a cookie
+  condition there) appeared: a re-release of the image (`release.sh <current image>`) restores the file, or as root:
+  `docker compose exec -T -u root app sed -i -E "s/define\('_PS_MODE_DEV_', .*\);/define('_PS_MODE_DEV_', false);/" config/defines.inc.php`
   (and the same for `defines_custom.inc.php` if it exists).
 - *A new CRITICAL error:* the exception class names the cause. `OutOfMemoryError` in `Tab.php` = self-parented tabs
   above; a missing compiled container = [Back office 500, shop works](#back-office-500-shop-works).
@@ -304,6 +307,21 @@ After the password the back office asks for a 6-digit code from the phone app (`
 Intentional. The back office's bundled file manager (the image/link picker's browse button in the text editor) is
 blocked in the Caddyfile (`@fileManager`): nobody used it, and its scripts trust the old admin cookie alone. Upload
 product images on the product page; in CMS pages and descriptions insert images by URL.
+
+## Checking whether a file is exposed
+
+Past case: 2026-12-04, two probes asked prod for `tools/foreignkeyGenerator/foreign.php` to see whether it was
+reachable. It was, so it **ran**: one anonymous request rewrote the live schema and took the back office down
+(see [Integrity alert](#integrity-alert)). A `HEAD` request runs PHP just the same.
+
+- **Never request a runnable `.php` file on prod (GET, HEAD or a crawler) to test exposure.** Look on disk instead:
+  `docker compose exec -T app ls -l tools/<path>`.
+- To test the web rule, request a harmless sibling in the same folder that does nothing when served: a `.md`, `.txt`,
+  `.json` or image, never another `.php`. Check on disk that the sibling exists first: a 404 for a missing file proves
+  nothing about the rule.
+- Block first (Caddy deny, image removal), verify second, never the other way round.
+- The same goes for scanners and scripted checks run against prod: exclude `.php` paths outside the shop's own
+  entry points.
 
 ## Containers down
 
