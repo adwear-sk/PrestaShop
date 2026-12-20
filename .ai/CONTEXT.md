@@ -85,6 +85,7 @@ Breaking changes are only allowed in major versions. See [ADR 0017](https://gith
 | `adwear-retro` | [skills/adwear-retro/SKILL.md](skills/adwear-retro/SKILL.md) | "retro", "anything worth saving?", "what should become a skill/agent" |
 | `adwear-assignee` | [skills/adwear-assignee/SKILL.md](skills/adwear-assignee/SKILL.md) | "start work as assignee wt1", "you are wt2", "continue as wt3" |
 | `adwear-copy-db-rehearsal` | [skills/adwear-copy-db-rehearsal/SKILL.md](skills/adwear-copy-db-rehearsal/SKILL.md) | "rehearse on a copy DB", "test the import without touching the shared DB" |
+| `adwear-dep-reaudit` | [skills/adwear-dep-reaudit/SKILL.md](skills/adwear-dep-reaudit/SKILL.md) | "re-audit", "composer audit is red", "does the new release fix the advisories" |
 
 ## Domain contexts
 
